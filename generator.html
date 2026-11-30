@@ -4,10 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <title>GPX Alive – convert a GPX track into a video</title>
-  <meta name="description" content="Free convert a GPX track into a video. Upload one or many GPX tracks, add POIs and export 60 FPS videos for Reels, Shorts and YouTube. Runs in your browser." />
+  <title>GPX Alive – GPX to Video Animation Maker</title>
+  <meta name="description" content="Free GPX to video animation maker. Upload one or many GPX tracks, add POIs and export 60 FPS videos for Reels, Shorts and YouTube. Runs in your browser." />
   <link rel="icon" type="image/svg+xml" href="./logo.svg" />
   <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <style>
     :root {
       --bg: #0b1311;
@@ -98,11 +99,20 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .section-hint {
+      font-size: 10.5px;
+      font-weight: 500;
+      text-transform: none;
+      letter-spacing: 0;
+      opacity: 0.8;
     }
 
     .slots-grid, .pois-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
       gap: 7px;
       width: 100%;
     }
@@ -117,14 +127,26 @@
       gap: 5px;
       min-height: 70px;
       justify-content: center;
+      transition: border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+    }
+    .slot-card.draggable-slot { cursor: grab; }
+    .slot-card.draggable-slot:active { cursor: grabbing; }
+    .slot-card.dragging { opacity: 0.45; border-color: #f97316; }
+    .slot-card.drag-over {
+      border-color: #fb923c;
+      background: rgba(249, 115, 22, 0.14);
+      box-shadow: 0 0 0 1px #f97316;
     }
     .slot-card.empty {
       border-style: dashed;
-      border-color: rgba(255, 255, 255, 0.2);
+      border-color: rgba(255, 255, 255, 0.22);
       align-items: center;
+      text-align: center;
+      padding: 10px 22px 10px 12px;
       cursor: pointer;
       color: var(--muted);
       font-size: 12px;
+      line-height: 1.35;
       font-weight: 600;
       transition: background 0.15s ease, border-color 0.15s ease;
     }
@@ -206,6 +228,15 @@
       gap: 5px;
       min-width: 0;
       flex: 1;
+    }
+    .drag-grip {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1;
+      user-select: none;
+      flex-shrink: 0;
+      letter-spacing: -1px;
+      opacity: 0.7;
     }
     .slot-dot {
       width: 9px;
@@ -310,6 +341,7 @@
       border: 1px solid rgba(255, 255, 255, 0.08);
       cursor: pointer;
       white-space: nowrap;
+      transition: opacity 0.15s ease;
     }
     label.field input[type="checkbox"] {
       accent-color: #f97316;
@@ -405,6 +437,7 @@
       display: flex;
       justify-content: center;
     }
+    .stage-wrap.empty-stage { min-height: 300px; }
     canvas {
       position: relative;
       z-index: 1;
@@ -423,20 +456,30 @@
       justify-content: center;
       background: rgba(11, 19, 17, 0.88);
       text-align: center;
-      padding: 24px;
+      padding: 20px;
       cursor: pointer;
+      overflow-y: auto;
       transition: opacity 0.25s ease;
     }
     .drop-overlay.hidden { opacity: 0; pointer-events: none; }
     .drop-box {
       border: 2px dashed rgba(249, 115, 22, 0.65);
       border-radius: 18px;
-      padding: 40px 48px;
+      padding: 32px 36px;
       max-width: 580px;
+      width: 100%;
       background: rgba(249, 115, 22, 0.07);
     }
-    .drop-box h2 { margin: 0 0 8px; font-size: 21px; }
-    .drop-box p { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.55; }
+    .drop-box h2 { margin: 0 0 10px; font-size: clamp(17px, 4.2vw, 22px); line-height: 1.3; }
+    .drop-box p { margin: 0; font-size: clamp(12.5px, 3.4vw, 14px); color: var(--muted); line-height: 1.5; }
+
+    @media (max-width: 640px) {
+      body { padding: 10px; gap: 10px; }
+      .toolbar { padding: 12px; }
+      .stage-wrap.empty-stage { min-height: 270px; }
+      .drop-overlay { padding: 14px; }
+      .drop-box { padding: 20px 16px; border-radius: 14px; }
+    }
 
     #mlMapWrap {
       position: absolute;
@@ -474,20 +517,19 @@
   <div class="toolbar">
     <div class="row">
       <div class="title">
-        <strong data-i18n="appTitle">GPX Alive – convert a GPX track into a video</strong>
-        <span class="status" id="statusText">Step 1: Upload a .gpx file or click "Add another GPX" to add more slots.</span>
+        <strong data-i18n="appTitle">GPX Alive – GPX to Video Animation Maker</strong>
+        <span class="status" id="statusText">Step 1: Upload GPX file(s) or a .zip archive.</span>
       </div>
       <div class="controls">
         <div class="lang-switch" role="group" aria-label="Language">
           <button type="button" class="lang-btn active" data-lang="en">EN</button>
           <button type="button" class="lang-btn" data-lang="pl">PL</button>
         </div>
-        <input id="fileInput" type="file" accept=".gpx,application/gpx+xml,text/xml" multiple />
-        <input id="slotFileInput" type="file" accept=".gpx,application/gpx+xml,text/xml" />
+        <input id="fileInput" type="file" accept=".gpx,.zip,application/gpx+xml,application/zip,application/x-zip-compressed,text/xml" multiple />
+        <input id="slotFileInput" type="file" accept=".gpx,.zip,application/gpx+xml,application/zip,application/x-zip-compressed,text/xml" multiple />
       </div>
     </div>
 
-    <!-- Wiersz 1 ustawień: mapa, format, czas -->
     <div class="row">
       <div class="inputs">
         <label class="field"><span data-i18n="lblMap">Map:</span>
@@ -509,7 +551,7 @@
             <option value="1080x1080" data-i18n="optSq">1:1 (Square)</option>
           </select>
         </label>
-        <label class="field"><span data-i18n="lblTimeSync">Ride timing:</span>
+        <label class="field" id="timeSyncWrap"><span data-i18n="lblTimeSync">Ride timing:</span>
           <select id="inTimeSync">
             <option value="clock" selected data-i18n="optClock">By clock (GPX start/end)</option>
             <option value="relative" data-i18n="optRel">Simultaneous start (00:00)</option>
@@ -521,12 +563,23 @@
       </div>
     </div>
 
-    <!-- Wiersz 2 ustawień: wszystkie checkboxy widoczności w jednym wierszu na desktopie -->
     <div class="row">
       <div class="inputs">
         <label class="field">
+          <input id="inMultiDay" type="checkbox" />
+          <span data-i18n="lblMultiDay">Multi-day trip</span>
+        </label>
+        <label class="field" id="paceToggleWrap">
+          <input id="inUseGpxPace" type="checkbox" checked />
+          <span data-i18n="lblUseGpxPace">GPX pace &amp; pauses</span>
+        </label>
+        <label class="field">
           <input id="inShowElev" type="checkbox" checked />
           <span data-i18n="lblElev">Elevation chart</span>
+        </label>
+        <label class="field" id="hMaxToggleWrap">
+          <input id="inShowHMax" type="checkbox" checked />
+          <span data-i18n="lblHMax">h max</span>
         </label>
         <label class="field">
           <input id="inShowLegend" type="checkbox" checked />
@@ -552,7 +605,10 @@
       </div>
     </div>
 
-    <div class="section-label"><span data-i18n="secTracks">GPX Tracks</span></div>
+    <div class="section-label">
+      <span data-i18n="secTracks">GPX Tracks</span>
+      <span class="section-hint" data-i18n="secTracksHint">Drag ⋮⋮ cards to reorder tracks</span>
+    </div>
     <div class="slots-grid" id="slotsGrid"></div>
 
     <div class="section-label"><span data-i18n="secPois">POI Markers</span></div>
@@ -565,13 +621,13 @@
     </div>
   </div>
 
-  <div class="stage-wrap" id="dropZone">
+  <div class="stage-wrap empty-stage" id="dropZone">
     <div id="mlMapWrap"><div id="mlMap"></div></div>
     <canvas id="canvas" width="1600" height="900"></canvas>
     <div class="drop-overlay" id="dropOverlay">
       <div class="drop-box">
-        <h2 data-i18n="dropTitle">1. Drop .gpx files</h2>
-        <p data-i18n-html="dropSub">Drag &amp; drop <b>.gpx</b> files here or add more fields with <b>Add another GPX</b>.<br>You can also add custom <b>POI</b> markers by clicking on the map or entering coordinates.</p>
+        <h2 data-i18n="dropTitle">Add GPX (you can add more than one or .zip)</h2>
+        <p data-i18n-html="dropSub">Click or drag &amp; drop one or multiple <b>.gpx</b> files or a <b>.zip</b> archive here.<br>You can also add custom <b>POI</b> markers by clicking on the map or entering coordinates.</p>
       </div>
     </div>
   </div>
@@ -603,8 +659,14 @@
     const inMapStyle = document.getElementById('inMapStyle');
     const inAspect = document.getElementById('inAspect');
     const inTimeSync = document.getElementById('inTimeSync');
+    const timeSyncWrap = document.getElementById('timeSyncWrap');
     const inDuration = document.getElementById('inDuration');
+    const inMultiDay = document.getElementById('inMultiDay');
+    const inUseGpxPace = document.getElementById('inUseGpxPace');
+    const paceToggleWrap = document.getElementById('paceToggleWrap');
     const inShowElev = document.getElementById('inShowElev');
+    const inShowHMax = document.getElementById('inShowHMax');
+    const hMaxToggleWrap = document.getElementById('hMaxToggleWrap');
     const inShowLegend = document.getElementById('inShowLegend');
     const inShowPoi = document.getElementById('inShowPoi');
     const inShowPoiLabels = document.getElementById('inShowPoiLabels');
@@ -614,8 +676,8 @@
 
     const I18N = {
       en: {
-        docTitle: 'GPX Alive – convert a GPX track into a video',
-        appTitle: 'GPX Alive – convert a GPX track into a video',
+        docTitle: 'GPX Alive – GPX to Video Animation Maker',
+        appTitle: 'GPX Alive – GPX to Video Animation Maker',
         btnAddPoiMap: '📍 Add POI by clicking map',
         btnPause: '⏸ Pause',
         btnResume: '▶ Resume',
@@ -633,27 +695,35 @@
         optClock: 'By clock (GPX start/end)',
         optRel: 'Simultaneous start (00:00)',
         lblDur: 'Duration (s):',
+        lblMultiDay: 'Multi-day trip',
+        lblUseGpxPace: 'GPX pace & pauses',
+        tipUseGpxPace: 'ON: uses real pace and stops from GPX timestamps. OFF: smooth constant speed.',
         lblElev: 'Elevation chart',
+        lblHMax: 'h max',
+        tipHMax: 'Show highest elevation point (white flag + altitude) on the elevation chart',
         lblLegend: 'Legend',
         lblPois: 'POI markers',
         lblPoiLabels: 'POI labels',
         lblPoiSize: 'POI size:',
         lblPoiOnElev: 'POI on chart',
         secTracks: 'GPX Tracks',
+        secTracksHint: 'Drag ⋮⋮ cards to reorder tracks',
         secPois: 'POI Markers',
-        dropTitle: '1. Drop .gpx files',
-        dropSub: 'Drag & drop <b>.gpx</b> files here or add more fields with <b>Add another GPX</b>.<br>You can also add custom <b>POI</b> markers by clicking on the map or entering coordinates.',
-        statusInit: 'Step 1: Upload a .gpx file or click "Add another GPX" to add more slots.',
-        statusLoaded: (n, poiTxt, maxKm) => `Loaded ${n} track(s)${poiTxt} • Longest: ${maxKm} km - click "Generate video".`,
+        dropTitle: 'Add GPX (you can add more than one or .zip)',
+        dropSub: 'Click or drag &amp; drop one or multiple <b>.gpx</b> files or a <b>.zip</b> archive here.<br>You can also add custom <b>POI</b> markers by clicking on the map or entering coordinates.',
+        statusInit: 'Step 1: Add GPX file(s) or a .zip archive below.',
+        statusLoaded: (n, poiTxt, maxKm, md) => `Loaded ${n} track(s)${poiTxt} • ${md ? 'Total distance' : 'Longest'}: ${maxKm} km - click "Generate video".`,
         statusPickAdd: 'Add POI mode: click anywhere on the map (press Esc or click "📍 Add POI by clicking map" to finish).',
         statusPickMove: 'Click on the map to move the selected POI marker (Esc = cancel).',
         statusOsmBlocked: 'Local preview without Referer header (OSM 403) - OpenStreetMap works on GitHub Pages; locally choose Dark Mode or Topo.',
-        slotAddN: (n) => `Add GPX #${n}`,
+        slotAddFirst: 'Add GPX (you can add more than one or .zip)',
+        slotAddN: (n) => `Add GPX #${n} (or .zip)`,
         slotAddNext: 'Add another GPX',
         poiAddBtn: 'Add POI (or enter lat, lon)',
         poiIcons: { diamond: '◆ Diamond', pin: '📍 Pin', flag: '⚑ Flag', target: '⌖ Target', dot: '● Dot' },
         hudHour: 'Time',
         hudElapsed: 'Elapsed',
+        hudTotal: 'Total',
         hudWait: ' (waiting)',
         recFetch: 'Loading map tiles...',
         recPrep: 'Preparing map tiles before recording...',
@@ -667,6 +737,10 @@
         tipDelPoi: 'Delete POI marker',
         tipName: 'Enter custom name (shown in legend and next to the dot)',
         tipCoord: 'Paste coordinates (lat, lon) e.g. from Google Maps',
+        tipDrag: 'Drag to change track order',
+        alertMultiDayNeedMore: 'The "Multi-day trip" mode requires at least 2 GPX files. Add another GPX file first.',
+        errZipEmpty: (name) => `No .gpx files were found inside archive: ${name}`,
+        errZipUnavailable: 'ZIP library failed to load. Please upload unpacked .gpx files.',
         footerTxt: '© GPX Alive, created by Radek Piotrowski',
         footerHome: 'Home'
       },
@@ -690,27 +764,35 @@
         optClock: 'Wg godziny (start/koniec z GPX)',
         optRel: 'Wspólny start (00:00)',
         lblDur: 'Czas (s):',
+        lblMultiDay: 'Trip wielodniowy',
+        lblUseGpxPace: 'Tempo i pauzy z GPX',
+        tipUseGpxPace: 'Włączone: realne tempo i postoje z GPX. Wyłączone: płynna, stała prędkość.',
         lblElev: 'Wykres wysokości',
+        lblHMax: 'h max',
+        tipHMax: 'Pokaż na wykresie najwyższą wysokość (biała flaga + wysokość m n.p.m.)',
         lblLegend: 'Legenda',
         lblPois: 'Punkty POI',
         lblPoiLabels: 'Etykiety POI',
         lblPoiSize: 'Rozmiar POI:',
         lblPoiOnElev: 'POI na wykresie',
         secTracks: 'Trasy GPX',
+        secTracksHint: 'Przeciągnij karty ⋮⋮, aby zmienić kolejność',
         secPois: 'Punkty POI',
-        dropTitle: '1. Wrzuć pliki .gpx',
-        dropSub: 'Przeciągnij tutaj pliki <b>.gpx</b> albo dodawaj kolejne pola przyciskiem <b>Dodaj kolejny GPX</b>.<br>Możesz też dodawać własne punkty <b>POI</b> klikając w mapę lub wpisując współrzędne.',
-        statusInit: 'Krok 1: Wgraj plik .gpx lub kliknij „Dodaj kolejny GPX”, aby dodać kolejne pola.',
-        statusLoaded: (n, poiTxt, maxKm) => `Załadowano ${n} tras${poiTxt} • Najdłuższa: ${maxKm} km - kliknij „Generuj video”.`,
+        dropTitle: 'Dodaj GPX, możesz dodać więcej niż jeden lub zip',
+        dropSub: 'Kliknij lub przeciągnij tutaj jeden albo wiele plików <b>.gpx</b> lub paczkę <b>.zip</b>.<br>Możesz też dodawać własne punkty <b>POI</b> klikając w mapę lub wpisując współrzędne.',
+        statusInit: 'Krok 1: Dodaj plik(i) .gpx lub archiwum .zip poniżej.',
+        statusLoaded: (n, poiTxt, maxKm, md) => `Załadowano ${n} tras${poiTxt} • ${md ? 'Suma trasy' : 'Najdłuższa'}: ${maxKm} km - kliknij „Generuj video”.`,
         statusPickAdd: 'Tryb dodawania POI: kliknij wybrane miejsce na mapie (Esc lub kliknij „📍 Dodaj POI klikając na mapie”, aby zakończyć).',
         statusPickMove: 'Kliknij na mapę, aby przenieść wybrany punkt POI w nowe miejsce (Esc = anuluj).',
         statusOsmBlocked: 'Podgląd lokalny bez nagłówka Referer (OSM 403) - na GitHub Pages OpenStreetMap zadziała, a lokalnie możesz wybrać Dark Mode lub Topo.',
-        slotAddN: (n) => `Dodaj GPX #${n}`,
+        slotAddFirst: 'Dodaj GPX, możesz dodać więcej niż jeden lub zip',
+        slotAddN: (n) => `Dodaj GPX #${n} (lub zip)`,
         slotAddNext: 'Dodaj kolejny GPX',
         poiAddBtn: 'Dodaj POI (lub wpisz lat, lon)',
         poiIcons: { diamond: '◆ Romb', pin: '📍 Pinezka', flag: '⚑ Flaga', target: '⌖ Cel', dot: '● Kropka' },
         hudHour: 'Godzina',
         hudElapsed: 'Czas',
+        hudTotal: 'Łącznie',
         hudWait: ' (czeka)',
         recFetch: 'Pobieranie kafelków mapy...',
         recPrep: 'Przygotowywanie kafelków mapy przed nagraniem...',
@@ -724,6 +806,10 @@
         tipDelPoi: 'Usuń punkt POI',
         tipName: 'Wpisz własną nazwę (widoczną w legendzie i przy kropce)',
         tipCoord: 'Wklej współrzędne (lat, lon) np. z Google Maps',
+        tipDrag: 'Przeciągnij, aby zmienić kolejność tracka',
+        alertMultiDayNeedMore: 'Opcja „Trip wielodniowy” wymaga dodania więcej niż 1 pliku GPX. Najpierw wgraj kolejne trasy.',
+        errZipEmpty: (name) => `W archiwum ${name} nie znaleziono plików .gpx.`,
+        errZipUnavailable: 'Biblioteka ZIP nie załadowała się. Wgraj rozpakowane pliki .gpx.',
         footerTxt: '© GPX Alive, stworzone przez Radek Piotrowski',
         footerHome: 'Strona główna'
       }
@@ -732,6 +818,9 @@
     function detectInitialLang() {
       const urlLang = new URLSearchParams(window.location.search).get('lang');
       if (urlLang === 'pl' || urlLang === 'en') return urlLang;
+
+      const saved = localStorage.getItem('gpx_anim_lang');
+      if (saved === 'pl' || saved === 'en') return saved;
 
       const langs = (navigator.languages && navigator.languages.length)
         ? navigator.languages
@@ -934,6 +1023,7 @@
 
     const slots = [createSlot(0)];
     let pendingSlotIndex = 0;
+    let draggedSlotIdx = null;
 
     let pois = [];
     let nextPoiId = 1;
@@ -962,6 +1052,9 @@
     let pausedElapsed = 0;
     let lastElapsed = 0;
 
+    let cachedWmCanvas = null;
+    let cachedWmH = 0;
+
     const dotLayer = document.createElement('canvas');
     dotLayer.width = 96;
     dotLayer.height = 96;
@@ -971,6 +1064,123 @@
     tileCheckCanvas.width = 256;
     tileCheckCanvas.height = 256;
     const tileCheckCtx = tileCheckCanvas.getContext('2d', { willReadFrequently: true });
+
+    function isMultiDayActive() {
+      return inMultiDay.checked && getActiveSlots().length >= 2;
+    }
+
+    function rectsOverlap(a, b, gap = 3) {
+      return a.x0 < b.x1 + gap && a.x1 + gap > b.x0 && a.y0 < b.y1 + gap && a.y1 + gap > b.y0;
+    }
+
+    function computeTrackHMax(pts, hasEle) {
+      if (!hasEle || !pts.length) return null;
+      let bestPt = pts[0];
+      let bestRaw = pts[0].ele ?? -Infinity;
+      for (const p of pts) {
+        const val = p.ele ?? -Infinity;
+        if (val > bestRaw) {
+          bestRaw = val;
+          bestPt = p;
+        }
+      }
+      return {
+        km: bestPt.km,
+        rawEle: bestRaw,
+        smoothEle: bestPt.smoothEle ?? bestRaw
+      };
+    }
+
+    function buildWatermarkCanvas(badgeH) {
+      if (cachedWmCanvas && cachedWmH === badgeH) return cachedWmCanvas;
+      const tmp = document.createElement('canvas');
+      const tCtx = tmp.getContext('2d');
+
+      const padX = Math.round(badgeH * 0.24);
+      const iconSize = Math.round(badgeH * 0.66);
+      const gap = Math.round(badgeH * 0.24);
+      const fontSize = Math.round(badgeH * 0.44);
+
+      tCtx.font = `800 ${fontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+      const textW = tCtx.measureText('GPX Alive').width;
+      const badgeW = Math.round(padX + iconSize + gap + textW + padX * 1.25);
+      const radius = Math.round(badgeH * 0.26);
+
+      tmp.width = badgeW + 4;
+      tmp.height = badgeH + 4;
+      const ox = 2, oy = 2;
+
+      tCtx.fillStyle = 'rgba(11, 19, 17, 0.88)';
+      tCtx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+      tCtx.lineWidth = 1.4;
+      tCtx.beginPath();
+      tCtx.roundRect(ox, oy, badgeW, badgeH, radius);
+      tCtx.fill();
+      tCtx.stroke();
+
+      const ix = ox + padX;
+      const iy = oy + (badgeH - iconSize) / 2;
+      const grad = tCtx.createLinearGradient(ix, iy, ix + iconSize, iy + iconSize);
+      grad.addColorStop(0, '#fb923c');
+      grad.addColorStop(1, '#ea580c');
+
+      tCtx.fillStyle = grad;
+      tCtx.beginPath();
+      tCtx.roundRect(ix, iy, iconSize, iconSize, iconSize * 0.25);
+      tCtx.fill();
+
+      tCtx.strokeStyle = '#ffffff';
+      tCtx.lineWidth = iconSize * 0.09;
+      tCtx.lineCap = 'round';
+      tCtx.beginPath();
+      tCtx.moveTo(ix + iconSize * 0.25, iy + iconSize * 0.72);
+      tCtx.bezierCurveTo(
+        ix + iconSize * 0.25, iy + iconSize * 0.47,
+        ix + iconSize * 0.72, iy + iconSize * 0.59,
+        ix + iconSize * 0.73, iy + iconSize * 0.30
+      );
+      tCtx.stroke();
+
+      tCtx.fillStyle = '#ffffff';
+      tCtx.beginPath();
+      tCtx.arc(ix + iconSize * 0.25, iy + iconSize * 0.72, iconSize * 0.072, 0, Math.PI * 2);
+      tCtx.fill();
+
+      tCtx.fillStyle = '#0f1b18';
+      tCtx.strokeStyle = '#ffffff';
+      tCtx.lineWidth = iconSize * 0.062;
+      tCtx.beginPath();
+      tCtx.arc(ix + iconSize * 0.73, iy + iconSize * 0.30, iconSize * 0.105, 0, Math.PI * 2);
+      tCtx.fill();
+      tCtx.stroke();
+
+      tCtx.font = `800 ${fontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+      tCtx.fillStyle = '#ffffff';
+      tCtx.textAlign = 'left';
+      tCtx.textBaseline = 'middle';
+      tCtx.fillText('GPX Alive', ix + iconSize + gap, oy + badgeH / 2 + 0.5);
+
+      cachedWmCanvas = tmp;
+      cachedWmH = badgeH;
+      return tmp;
+    }
+
+    function drawWatermark(W, H, unitSize, isPortrait, mapY, mapH) {
+      const badgeH = Math.max(28, Math.round(unitSize * 0.023));
+      const wm = buildWatermarkCanvas(badgeH);
+      const pad = Math.max(12, Math.round(unitSize * 0.012));
+
+      const wmX = pad;
+      const bottomLimit = isPortrait
+        ? Math.min(mapY + mapH - pad, H - Math.round(H * 0.22))
+        : (mapY + mapH - pad);
+      const wmY = Math.max(mapY + pad, bottomLimit - wm.height);
+
+      ctx.save();
+      ctx.globalAlpha = 0.65;
+      ctx.drawImage(wm, wmX, wmY);
+      ctx.restore();
+    }
 
     function updatePauseBtnUI() {
       const t = tr();
@@ -984,6 +1194,8 @@
       document.documentElement.lang = currentLang;
       const t = tr();
       document.title = t.docTitle;
+      paceToggleWrap.title = t.tipUseGpxPace;
+      hMaxToggleWrap.title = t.tipHMax;
 
       document.querySelectorAll('.lang-btn').forEach((b) => {
         b.classList.toggle('active', b.dataset.lang === currentLang);
@@ -1149,10 +1361,24 @@
         if (!isNaN(lat) && !isNaN(lon)) importedWpts.push({ name: wName, lat, lon });
       });
 
+      let rawMaxIdx = -1;
+      let rawMaxVal = -Infinity;
+      for (let i = 0; i < rawPts.length; i++) {
+        if (rawPts[i].ele !== null && rawPts[i].ele > rawMaxVal) {
+          rawMaxVal = rawPts[i].ele;
+          rawMaxIdx = i;
+        }
+      }
+
       if (rawPts.length > 2500) {
         const step = Math.ceil(rawPts.length / 2500);
         const sampled = [];
-        for (let i = 0; i < rawPts.length - 1; i += step) sampled.push(rawPts[i]);
+        for (let i = 0; i < rawPts.length - 1; i += step) {
+          sampled.push(rawPts[i]);
+          if (rawMaxIdx > i && rawMaxIdx < i + step && rawMaxIdx < rawPts.length - 1) {
+            sampled.push(rawPts[rawMaxIdx]);
+          }
+        }
         sampled.push(rawPts[rawPts.length - 1]);
         rawPts = sampled;
       }
@@ -1203,6 +1429,8 @@
           else if (diff <= -2.5) { refE = p.smoothEle; }
         }
       }
+
+      const hMax = computeTrackHMax(pts, hasEle);
 
       const timedIndices = [];
       for (let i = 0; i < pts.length; i++) {
@@ -1268,12 +1496,14 @@
         hasEle,
         minEle: minE,
         maxEle: maxE,
+        hMax,
         hasRealTime,
         rawStartMs,
         rawEndMs,
         durationMs,
         simStartMs: 0,
         simEndMs: durationMs,
+        cumStartKm: 0,
         isLoop
       };
     }
@@ -1291,6 +1521,7 @@
         rev[i].relMs = oldDur - oldRelTimes[trk.pts.length - 1 - i];
       }
       trk.pts = rev;
+      trk.hMax = computeTrackHMax(trk.pts, trk.hasEle);
       recomputeGlobalTimeline();
       startAnimation();
     }
@@ -1344,9 +1575,17 @@
 
     function recomputeGlobalTimeline() {
       const active = getActiveSlots();
-      if (active.length === 0) return;
+      if (active.length === 0) {
+        timeSyncWrap.style.opacity = '1';
+        return;
+      }
 
-      globalMaxKm = Math.max(0.1, ...active.map((s) => s.track.totalKm));
+      if (inMultiDay.checked && active.length < 2) {
+        inMultiDay.checked = false;
+      }
+
+      const multiDay = isMultiDayActive();
+      timeSyncWrap.style.opacity = multiDay ? '0.45' : '1';
       globalHasElevation = active.some((s) => s.track.hasEle);
 
       if (globalHasElevation) {
@@ -1356,53 +1595,74 @@
         if (globalMaxEle - globalMinEle < 10) globalMaxEle = globalMinEle + 20;
       }
 
-      const mode = inTimeSync.value;
-      const realTracks = active.filter((s) => s.track.hasRealTime);
+      if (multiDay) {
+        useClockLabels = 'multiDay';
+        let accMs = 0;
+        let accKm = 0;
+        for (const s of active) {
+          s.track.simStartMs = accMs;
+          accMs += s.track.durationMs;
+          s.track.simEndMs = accMs;
 
-      if (mode === 'clock' && realTracks.length > 0) {
-        const minReal = Math.min(...realTracks.map((s) => s.track.rawStartMs));
-        const maxReal = Math.max(...realTracks.map((s) => s.track.rawEndMs));
-        const samePeriod = (maxReal - minReal) <= 36 * 3600 * 1000;
+          s.track.cumStartKm = accKm;
+          accKm += s.track.totalKm;
+        }
+        globalMaxKm = Math.max(0.1, accKm);
+        globalStartMs = 0;
+        globalEndMs = accMs;
+        globalSpanMs = Math.max(1000, accMs);
+      } else {
+        globalMaxKm = Math.max(0.1, ...active.map((s) => s.track.totalKm));
+        for (const s of active) s.track.cumStartKm = 0;
 
-        if (samePeriod) {
-          useClockLabels = 'epoch';
-          for (const s of active) {
-            if (s.track.hasRealTime) {
-              s.track.simStartMs = s.track.rawStartMs;
-              s.track.simEndMs = s.track.rawEndMs;
-            } else {
-              s.track.simStartMs = minReal;
-              s.track.simEndMs = minReal + s.track.durationMs;
+        const mode = inTimeSync.value;
+        const realTracks = active.filter((s) => s.track.hasRealTime);
+
+        if (mode === 'clock' && realTracks.length > 0) {
+          const minReal = Math.min(...realTracks.map((s) => s.track.rawStartMs));
+          const maxReal = Math.max(...realTracks.map((s) => s.track.rawEndMs));
+          const samePeriod = (maxReal - minReal) <= 36 * 3600 * 1000;
+
+          if (samePeriod) {
+            useClockLabels = 'epoch';
+            for (const s of active) {
+              if (s.track.hasRealTime) {
+                s.track.simStartMs = s.track.rawStartMs;
+                s.track.simEndMs = s.track.rawEndMs;
+              } else {
+                s.track.simStartMs = minReal;
+                s.track.simEndMs = minReal + s.track.durationMs;
+              }
+            }
+          } else {
+            useClockLabels = 'timeOfDay';
+            let earliestDayMs = Infinity;
+            for (const s of realTracks) {
+              const d = new Date(s.track.rawStartMs);
+              const msOfDay = (d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()) * 1000 + d.getMilliseconds();
+              s.track.simStartMs = msOfDay;
+              s.track.simEndMs = msOfDay + s.track.durationMs;
+              if (msOfDay < earliestDayMs) earliestDayMs = msOfDay;
+            }
+            for (const s of active) {
+              if (!s.track.hasRealTime) {
+                s.track.simStartMs = earliestDayMs;
+                s.track.simEndMs = earliestDayMs + s.track.durationMs;
+              }
             }
           }
         } else {
-          useClockLabels = 'timeOfDay';
-          let earliestDayMs = Infinity;
-          for (const s of realTracks) {
-            const d = new Date(s.track.rawStartMs);
-            const msOfDay = (d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()) * 1000 + d.getMilliseconds();
-            s.track.simStartMs = msOfDay;
-            s.track.simEndMs = msOfDay + s.track.durationMs;
-            if (msOfDay < earliestDayMs) earliestDayMs = msOfDay;
-          }
+          useClockLabels = false;
           for (const s of active) {
-            if (!s.track.hasRealTime) {
-              s.track.simStartMs = earliestDayMs;
-              s.track.simEndMs = earliestDayMs + s.track.durationMs;
-            }
+            s.track.simStartMs = 0;
+            s.track.simEndMs = s.track.durationMs;
           }
         }
-      } else {
-        useClockLabels = false;
-        for (const s of active) {
-          s.track.simStartMs = 0;
-          s.track.simEndMs = s.track.durationMs;
-        }
-      }
 
-      globalStartMs = Math.min(...active.map((s) => s.track.simStartMs));
-      globalEndMs = Math.max(...active.map((s) => s.track.simEndMs));
-      globalSpanMs = Math.max(1000, globalEndMs - globalStartMs);
+        globalStartMs = Math.min(...active.map((s) => s.track.simStartMs));
+        globalEndMs = Math.max(...active.map((s) => s.track.simEndMs));
+        globalSpanMs = Math.max(1000, globalEndMs - globalStartMs);
+      }
 
       syncPoisWithTracks();
       computeOverviewCamera();
@@ -1423,6 +1683,25 @@
       }
     }
 
+    function reorderSlots(fromIdx, toIdx) {
+      if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= slots.length || toIdx >= slots.length) return;
+      const oldMap = slots.map((_, i) => i);
+      const [movedSlot] = slots.splice(fromIdx, 1);
+      slots.splice(toIdx, 0, movedSlot);
+
+      const [movedOldIdx] = oldMap.splice(fromIdx, 1);
+      oldMap.splice(toIdx, 0, movedOldIdx);
+
+      pois.forEach((p) => {
+        if (p.sourceSlot !== null) {
+          const newIdx = oldMap.indexOf(p.sourceSlot);
+          p.sourceSlot = newIdx !== -1 ? newIdx : null;
+        }
+      });
+
+      onTracksChanged();
+    }
+
     function renderSlotsUI() {
       const t = tr();
       slotsGrid.innerHTML = '';
@@ -1430,7 +1709,7 @@
         const card = document.createElement('div');
         if (!slot.track) {
           card.className = 'slot-card empty';
-          card.innerHTML = `<span>${t.slotAddN(idx + 1)}</span>`;
+          card.innerHTML = `<span>${idx === 0 ? t.slotAddFirst : t.slotAddN(idx + 1)}</span>`;
           if (slots.length > 1) {
             const remBtn = document.createElement('button');
             remBtn.type = 'button';
@@ -1453,17 +1732,61 @@
           card.addEventListener('drop', (e) => {
             e.preventDefault();
             e.stopPropagation();
-            if (e.dataTransfer.files[0]) loadFilesIntoSlots([e.dataTransfer.files[0]], idx);
+            if (draggedSlotIdx !== null) {
+              reorderSlots(draggedSlotIdx, idx);
+              draggedSlotIdx = null;
+            } else if (e.dataTransfer.files && e.dataTransfer.files.length) {
+              loadFilesIntoSlots(e.dataTransfer.files, idx);
+            }
           });
         } else {
           const trk = slot.track;
-          card.className = 'slot-card';
+          card.className = 'slot-card draggable-slot';
+          card.draggable = true;
+          card.title = t.tipDrag;
+
+          card.addEventListener('dragstart', (e) => {
+            draggedSlotIdx = idx;
+            card.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+            try { e.dataTransfer.setData('text/plain', String(idx)); } catch {}
+          });
+          card.addEventListener('dragend', () => {
+            draggedSlotIdx = null;
+            card.classList.remove('dragging');
+            slotsGrid.querySelectorAll('.drag-over').forEach((el) => el.classList.remove('drag-over'));
+          });
+          card.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            if (draggedSlotIdx !== null && draggedSlotIdx !== idx) {
+              card.classList.add('drag-over');
+            }
+          });
+          card.addEventListener('dragleave', () => {
+            card.classList.remove('drag-over');
+          });
+          card.addEventListener('drop', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            card.classList.remove('drag-over');
+            if (draggedSlotIdx !== null && draggedSlotIdx !== idx) {
+              reorderSlots(draggedSlotIdx, idx);
+              draggedSlotIdx = null;
+            } else if (e.dataTransfer.files && e.dataTransfer.files.length) {
+              loadFilesIntoSlots(e.dataTransfer.files, idx);
+            }
+          });
 
           const head = document.createElement('div');
           head.className = 'slot-head';
 
           const nameWrap = document.createElement('div');
           nameWrap.className = 'slot-name-wrap';
+
+          const grip = document.createElement('span');
+          grip.className = 'drag-grip';
+          grip.textContent = '⋮⋮';
+          grip.title = t.tipDrag;
 
           const dot = document.createElement('span');
           dot.className = 'slot-dot';
@@ -1475,8 +1798,11 @@
           nameInp.value = trk.name;
           nameInp.placeholder = `Track #${idx + 1}`;
           nameInp.title = t.tipName;
+          nameInp.addEventListener('focus', () => { card.draggable = false; });
+          nameInp.addEventListener('blur', () => { card.draggable = true; });
           nameInp.addEventListener('input', () => { trk.name = nameInp.value; });
 
+          nameWrap.appendChild(grip);
           nameWrap.appendChild(dot);
           nameWrap.appendChild(nameInp);
 
@@ -1528,7 +1854,7 @@
             ? `${formatClockHHMM(trk.rawStartMs)}–${formatClockHHMM(trk.rawEndMs)}`
             : `~${durTxt}`;
           const eleInfo = trk.hasEle ? ` • ↑${Math.round(trk.gain)}m` : '';
-          meta.textContent = `${trk.totalKm.toFixed(1)} km${eleInfo} • ${timeRangeTxt}`;
+          meta.textContent = `#${idx + 1} • ${trk.totalKm.toFixed(1)} km${eleInfo} • ${timeRangeTxt}`;
 
           const palRow = document.createElement('div');
           palRow.className = 'palette-row';
@@ -1716,7 +2042,10 @@
       if (active.length === 0) {
         setPickMode(null);
         isPaused = false;
+        inMultiDay.checked = false;
+        timeSyncWrap.style.opacity = '1';
         updatePauseBtnUI();
+        dropZone.classList.add('empty-stage');
         dropOverlay.classList.remove('hidden');
         pauseBtn.disabled = true;
         recordBtn.disabled = true;
@@ -1728,31 +2057,74 @@
         return;
       }
 
+      if (active.length < 2 && inMultiDay.checked) {
+        inMultiDay.checked = false;
+      }
+
+      dropZone.classList.remove('empty-stage');
       dropOverlay.classList.add('hidden');
       pauseBtn.disabled = false;
       recordBtn.disabled = false;
-      renderSlotsUI();
-      renderPoisUI();
 
       recomputeGlobalTimeline();
+      renderSlotsUI();
+      renderPoisUI();
       startAnimation();
     }
 
     async function loadFilesIntoSlots(fileList, specificSlotIdx = null) {
-      const files = [...fileList].filter((f) => f && f.name.toLowerCase().endsWith('.gpx'));
-      if (!files.length) return;
+      const rawFiles = [...fileList].filter(Boolean);
+      const gpxPayloads = [];
 
-      for (let i = 0; i < files.length; i++) {
-        let targetIdx = specificSlotIdx !== null && i === 0
+      for (const file of rawFiles) {
+        const lower = file.name.toLowerCase();
+        if (lower.endsWith('.gpx')) {
+          try {
+            gpxPayloads.push({ name: file.name, text: await file.text() });
+          } catch (err) {
+            alert(err.message);
+          }
+        } else if (lower.endsWith('.zip')) {
+          if (typeof JSZip === 'undefined') {
+            alert(tr().errZipUnavailable);
+            continue;
+          }
+          try {
+            const zip = await JSZip.loadAsync(file);
+            const entries = [];
+            zip.forEach((relPath, entry) => {
+              const baseName = relPath.split('/').pop();
+              if (!entry.dir && !relPath.startsWith('__MACOSX') && !baseName.startsWith('._') && baseName.toLowerCase().endsWith('.gpx')) {
+                entries.push({ relPath, baseName, entry });
+              }
+            });
+            entries.sort((a, b) => a.relPath.localeCompare(b.relPath, undefined, { numeric: true, sensitivity: 'base' }));
+            if (entries.length === 0) {
+              alert(tr().errZipEmpty(file.name));
+              continue;
+            }
+            for (const item of entries) {
+              gpxPayloads.push({ name: item.baseName, text: await item.entry.async('string') });
+            }
+          } catch (err) {
+            alert(err.message || `ZIP error: ${file.name}`);
+          }
+        }
+      }
+
+      if (!gpxPayloads.length) return;
+
+      for (let i = 0; i < gpxPayloads.length; i++) {
+        let targetIdx = (specificSlotIdx !== null && i === 0)
           ? specificSlotIdx
           : slots.findIndex((s) => s.track === null);
+
         if (targetIdx === -1) {
           slots.push(createSlot(slots.length));
           targetIdx = slots.length - 1;
         }
         try {
-          const text = await files[i].text();
-          const parsed = parseSingleGPX(text, files[i].name);
+          const parsed = parseSingleGPX(gpxPayloads[i].text, gpxPayloads[i].name);
           slots[targetIdx].track = parsed;
 
           pois = pois.filter((p) => p.sourceSlot !== targetIdx);
@@ -1796,7 +2168,7 @@
         topHudH = headerH + rows * rowH + 18;
       }
 
-      const elevH = showElev ? Math.round(H * 0.20) : 0;
+      const elevH = showElev ? Math.round(H * 0.21) : 0;
       const mapY = topHudH;
       const mapW = W;
       const mapH = Math.max(100, H - topHudH - elevH);
@@ -2005,24 +2377,48 @@
       }
 
       const relTarget = currentSimMs - trk.simStartMs;
-      let lo = 0, hi = pts.length - 1;
-      while (lo < hi - 1) {
-        const mid = (lo + hi) >> 1;
-        if (pts[mid].relMs <= relTarget) lo = mid;
-        else hi = mid;
+      const progress = relTarget / trk.durationMs;
+
+      if (inUseGpxPace.checked) {
+        let lo = 0, hi = pts.length - 1;
+        while (lo < hi - 1) {
+          const mid = (lo + hi) >> 1;
+          if (pts[mid].relMs <= relTarget) lo = mid;
+          else hi = mid;
+        }
+        const a = pts[lo], b = pts[hi];
+        const span = (b.relMs - a.relMs) || 1;
+        const f = (relTarget - a.relMs) / span;
+        return {
+          status: 'riding',
+          progress,
+          wx: a.wx + (b.wx - a.wx) * f,
+          wy: a.wy + (b.wy - a.wy) * f,
+          ele: (a.smoothEle ?? 0) + ((b.smoothEle ?? 0) - (a.smoothEle ?? 0)) * f,
+          km: a.km + (b.km - a.km) * f,
+          idx: hi
+        };
+      } else {
+        const targetKm = progress * trk.totalKm;
+        let lo = 0, hi = pts.length - 1;
+        while (lo < hi - 1) {
+          const mid = (lo + hi) >> 1;
+          if (pts[mid].km <= targetKm) lo = mid;
+          else hi = mid;
+        }
+        const a = pts[lo], b = pts[hi];
+        const span = (b.km - a.km) || 1;
+        const f = (targetKm - a.km) / span;
+        return {
+          status: 'riding',
+          progress,
+          wx: a.wx + (b.wx - a.wx) * f,
+          wy: a.wy + (b.wy - a.wy) * f,
+          ele: (a.smoothEle ?? 0) + ((b.smoothEle ?? 0) - (a.smoothEle ?? 0)) * f,
+          km: targetKm,
+          idx: hi
+        };
       }
-      const a = pts[lo], b = pts[hi];
-      const span = (b.relMs - a.relMs) || 1;
-      const f = (relTarget - a.relMs) / span;
-      return {
-        status: 'riding',
-        progress: relTarget / trk.durationMs,
-        wx: a.wx + (b.wx - a.wx) * f,
-        wy: a.wy + (b.wy - a.wy) * f,
-        ele: (a.smoothEle ?? 0) + ((b.smoothEle ?? 0) - (a.smoothEle ?? 0)) * f,
-        km: a.km + (b.km - a.km) * f,
-        idx: hi
-      };
     }
 
     function getCameraAtTime(globalT) {
@@ -2198,8 +2594,69 @@
       ctx.restore();
     }
 
+    function getHMaxMetrics(fx, fy, rawEle, unitSize, py0, W, padR) {
+      const poleH = Math.max(13, Math.round(unitSize * 0.010));
+      const flagW = Math.max(10, Math.round(unitSize * 0.0072));
+      const flagH = Math.max(7, Math.round(unitSize * 0.0052));
+      const fontSize = Math.max(10, Math.round(unitSize * 0.0072));
+      const label = `${Math.round(rawEle)} m`;
+      const topY = Math.max(py0 + 4, fy - poleH);
+
+      ctx.save();
+      ctx.font = `800 ${fontSize}px Inter, system-ui, sans-serif`;
+      const textW = ctx.measureText(label).width;
+      ctx.restore();
+
+      const textX = Math.min(W - padR - textW - 2, fx + flagW + 5);
+      const textY = topY + flagH * 0.5;
+      const box = {
+        x0: fx - 3,
+        x1: textX + textW + 3,
+        y0: topY - 3,
+        y1: fy + 2
+      };
+      return { fx, fy, poleH, flagW, flagH, fontSize, label, topY, textX, textY, box };
+    }
+
+    function drawHMaxFlagFromMetrics(m) {
+      ctx.save();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(m.fx, m.fy, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(m.fx, m.fy);
+      ctx.lineTo(m.fx, m.topY);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = 'rgba(11, 19, 17, 0.75)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(m.fx, m.topY);
+      ctx.lineTo(m.fx + m.flagW, m.topY + m.flagH * 0.35);
+      ctx.lineTo(m.fx, m.topY + m.flagH);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = `800 ${m.fontSize}px Inter, system-ui, sans-serif`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = 'rgba(11, 19, 17, 0.92)';
+      ctx.strokeText(m.label, m.textX, m.textY);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(m.label, m.textX, m.textY);
+      ctx.restore();
+    }
+
     function drawPin(x, y, unitSize, colorHex, label) {
-      const r = unitSize * 0.0068;
+      const r = label ? unitSize * 0.0085 : unitSize * 0.0065;
       ctx.save();
       ctx.shadowColor = 'rgba(0,0,0,0.45)';
       ctx.shadowBlur = 6;
@@ -2213,7 +2670,7 @@
       ctx.stroke();
       if (label) {
         ctx.fillStyle = '#ffffff';
-        ctx.font = `800 ${Math.round(r * 1.1)}px Inter, system-ui, sans-serif`;
+        ctx.font = `800 ${Math.round(r * 1.15)}px Inter, system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(label, x, y + 0.5);
@@ -2225,6 +2682,7 @@
       const vp = getMapViewport();
       const { W, H, unitSize, isPortrait, mapY, mapW, mapH, topHudH, elevH, showElev, showLegend } = vp;
       const active = getActiveSlots();
+      const multiDay = isMultiDayActive();
       const dur = getDurationMs();
       const globalT = Math.min(1, elapsedMs / dur);
       const rideT = Math.max(0, Math.min(1, (globalT - 0.08) / 0.84));
@@ -2296,7 +2754,13 @@
         st: getTrackStateAtSimTime(slot.track, currentSimMs)
       }));
 
-      for (const { slot, st } of states) {
+      let activeDayIdx = states.findIndex((s) => s.st.status === 'riding');
+      if (multiDay && activeDayIdx === -1) {
+        activeDayIdx = states[states.length - 1].st.status === 'finished' ? states.length - 1 : 0;
+      }
+
+      // 2. Ślady + litery S (start) i M (meta)
+      states.forEach(({ slot, st }, idx) => {
         const trk = slot.track;
         const col = slot.color;
 
@@ -2326,15 +2790,20 @@
           ctx.restore();
         }
 
-        const startSp = worldToScreen(trk.pts[0].wx, trk.pts[0].wy);
-        drawPin(startSp.x, startSp.y, unitSize, col.hex, null);
+        if (!multiDay || idx === 0 || st.progress > 0) {
+          const startSp = worldToScreen(trk.pts[0].wx, trk.pts[0].wy);
+          const startLabel = (!multiDay || idx === 0) ? 'S' : null;
+          drawPin(startSp.x, startSp.y, unitSize, col.hex, startLabel);
+        }
 
         if (!trk.isLoop && st.status === 'finished') {
           const endSp = worldToScreen(trk.pts[trk.pts.length - 1].wx, trk.pts[trk.pts.length - 1].wy);
-          drawPin(endSp.x, endSp.y, unitSize, col.hex, 'M');
+          const endLabel = (!multiDay || idx === states.length - 1) ? 'M' : null;
+          drawPin(endSp.x, endSp.y, unitSize, col.hex, endLabel);
         }
-      }
+      });
 
+      // 3. Punkty POI
       const showPois = inShowPoi.checked;
       const showPoiLabels = inShowPoiLabels.checked;
       const poiScale = parseFloat(inPoiScale.value) || 1;
@@ -2349,16 +2818,20 @@
         }
       }
 
-      for (const { slot, st } of states) {
+      // 4. Poruszające się kropki i etykiety
+      states.forEach(({ slot, st }, idx) => {
+        if (multiDay && idx !== activeDayIdx) return;
         const dotSp = worldToScreen(st.wx, st.wy);
         const alpha = getDotAlpha(st.progress, st.status);
         drawMovingDot(dotSp.x, dotSp.y, unitSize, slot.color, alpha, pulsePhase);
-      }
-      for (const { slot, st } of states) {
+      });
+      states.forEach(({ slot, st }, idx) => {
+        if (multiDay && idx !== activeDayIdx) return;
         const dotSp = worldToScreen(st.wx, st.wy);
         drawFloatingPill(dotSp.x, dotSp.y, unitSize * 0.014, unitSize, mapY, mapW, mapH, slot.color.hex, slot.track.name, false);
-      }
+      });
 
+      // Atrybucja mapy
       ctx.save();
       ctx.font = `600 ${Math.round(unitSize * 0.0075)}px Inter, system-ui, sans-serif`;
       const attrW = ctx.measureText(provider.attr).width + 14;
@@ -2368,8 +2841,9 @@
       ctx.fillText(provider.attr, mapW - attrW + 7, mapY + mapH - 6);
       ctx.restore();
 
-      ctx.restore();
+      ctx.restore(); // koniec clip mapy
 
+      // 5. Wykres wysokości
       if (showElev && elevH > 0) {
         const py0 = mapY + mapH;
         ctx.save();
@@ -2384,10 +2858,10 @@
 
         const padL = W * 0.055;
         const padR = W * 0.025;
-        const padT = elevH * 0.16;
-        const padB = elevH * 0.18;
+        const padT = Math.max(46, elevH * 0.25);
+        const padB = elevH * 0.16;
         const plotW = W - padL - padR;
-        const plotH = elevH - padT - padB;
+        const plotH = Math.max(40, elevH - padT - padB);
         const plotY0 = py0 + padT;
         const plotY1 = py0 + padT + plotH;
 
@@ -2412,45 +2886,204 @@
           ctx.fillText(`${v}m`, padL - 8, gy);
         }
 
-        for (const { slot, st } of states) {
-          const trk = slot.track;
-          if (!trk.hasEle || st.progress <= 0) continue;
-          const col = slot.color;
-          const curX = kmToX(st.km);
-          const curY = eleToY(st.ele);
-
-          const grad = ctx.createLinearGradient(0, plotY0, 0, plotY1);
-          grad.addColorStop(0, `${col.hex}42`);
-          grad.addColorStop(1, `${col.hex}08`);
-
-          ctx.beginPath();
-          ctx.moveTo(kmToX(0), plotY1);
-          for (let i = 0; i < st.idx; i++) {
-            ctx.lineTo(kmToX(trk.pts[i].km), eleToY(trk.pts[i].smoothEle));
+        // Wylicz metryki flagi h max z wyprzedzeniem (ma wyższy priorytet niż ramki km!)
+        const hMaxList = [];
+        if (inShowHMax.checked) {
+          if (multiDay) {
+            let bestState = null;
+            for (const item of states) {
+              const trk = item.slot.track;
+              if (!trk.hasEle || !trk.hMax) continue;
+              if (!bestState || trk.hMax.rawEle > bestState.slot.track.hMax.rawEle) {
+                bestState = item;
+              }
+            }
+            if (bestState && bestState.st.progress > 0 && bestState.st.km >= bestState.slot.track.hMax.km) {
+              const trk = bestState.slot.track;
+              hMaxList.push(getHMaxMetrics(kmToX(trk.cumStartKm + trk.hMax.km), eleToY(trk.hMax.smoothEle), trk.hMax.rawEle, unitSize, py0, W, padR));
+            }
+          } else {
+            for (const { slot, st } of states) {
+              const trk = slot.track;
+              if (!trk.hasEle || !trk.hMax || st.progress <= 0) continue;
+              if (st.km >= trk.hMax.km) {
+                hMaxList.push(getHMaxMetrics(kmToX(trk.hMax.km), eleToY(trk.hMax.smoothEle), trk.hMax.rawEle, unitSize, py0, W, padR));
+              }
+            }
           }
-          ctx.lineTo(curX, curY);
-          ctx.lineTo(curX, plotY1);
-          ctx.closePath();
-          ctx.fillStyle = grad;
-          ctx.fill();
+        }
 
-          ctx.beginPath();
-          ctx.moveTo(kmToX(0), eleToY(trk.pts[0].smoothEle));
-          for (let i = 1; i < st.idx; i++) {
-            ctx.lineTo(kmToX(trk.pts[i].km), eleToY(trk.pts[i].smoothEle));
+        if (multiDay) {
+          const finishedBadges = [];
+          const pillGap = 3;
+          const kmFontSize = Math.max(10, Math.round(unitSize * 0.0063));
+          const padX = 5;
+          const pillH = kmFontSize + 6;
+          const laneStepY = pillH + 3;
+
+          states.forEach(({ slot, st }, idx) => {
+            const trk = slot.track;
+            if (!trk.hasEle || st.progress <= 0) return;
+            const offsetKm = trk.cumStartKm;
+            const col = slot.color;
+            const curX = kmToX(offsetKm + st.km);
+            const curY = eleToY(st.ele);
+
+            const grad = ctx.createLinearGradient(0, plotY0, 0, plotY1);
+            grad.addColorStop(0, `${col.hex}42`);
+            grad.addColorStop(1, `${col.hex}08`);
+
+            ctx.beginPath();
+            ctx.moveTo(kmToX(offsetKm), plotY1);
+            for (let i = 0; i < st.idx; i++) {
+              ctx.lineTo(kmToX(offsetKm + trk.pts[i].km), eleToY(trk.pts[i].smoothEle));
+            }
+            ctx.lineTo(curX, curY);
+            ctx.lineTo(curX, plotY1);
+            ctx.closePath();
+            ctx.fillStyle = grad;
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.moveTo(kmToX(offsetKm), eleToY(trk.pts[0].smoothEle));
+            for (let i = 1; i < st.idx; i++) {
+              ctx.lineTo(kmToX(offsetKm + trk.pts[i].km), eleToY(trk.pts[i].smoothEle));
+            }
+            ctx.lineTo(curX, curY);
+            ctx.strokeStyle = col.hex;
+            ctx.lineWidth = 2.8;
+            ctx.stroke();
+
+            // Zbieramy etykiety na końcu etapów, sprawdzając kolizję z poprzednimi etykietami ORAZ z flagą h max
+            if (st.status === 'finished') {
+              const endKm = offsetKm + trk.totalKm;
+              const sepX = kmToX(endKm);
+              const kmLabel = `${endKm >= 100 ? Math.round(endKm) : endKm.toFixed(1)} km`;
+
+              ctx.font = `700 ${kmFontSize}px Inter, system-ui, sans-serif`;
+              const pillW = ctx.measureText(kmLabel).width + padX * 2;
+              const lx = Math.max(padL, Math.min(W - padR - pillW, sepX - pillW / 2));
+
+              let chosenLane = 0;
+              let chosenLy = py0 + 3;
+              for (let lane = 0; lane < 5; lane++) {
+                const candLy = py0 + 3 + lane * laneStepY;
+                const candRect = { x0: lx, x1: lx + pillW, y0: candLy, y1: candLy + pillH };
+                const hitsBadge = finishedBadges.some((b) => rectsOverlap(candRect, b.rect, pillGap));
+                const hitsHMax = hMaxList.some((hm) => rectsOverlap(candRect, hm.box, 3));
+                if (!hitsBadge && !hitsHMax) {
+                  chosenLane = lane;
+                  chosenLy = candLy;
+                  break;
+                }
+                if (lane === 4) {
+                  chosenLane = 0;
+                  chosenLy = py0 + 3;
+                }
+              }
+
+              finishedBadges.push({
+                sepX,
+                lx,
+                ly: chosenLy,
+                pillW,
+                pillH,
+                kmLabel,
+                colorHex: col.hex,
+                rect: { x0: lx, x1: lx + pillW, y0: chosenLy, y1: chosenLy + pillH }
+              });
+            }
+
+            if (idx === activeDayIdx) {
+              ctx.fillStyle = col.hex;
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = 2.2;
+              ctx.beginPath();
+              ctx.arc(curX, curY, 5.2, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
+          });
+
+          // Najpierw pionowe linie przerywane, potem ramki km
+          for (const b of finishedBadges) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.moveTo(b.sepX, b.ly + b.pillH);
+            ctx.lineTo(b.sepX, plotY1);
+            ctx.stroke();
+            ctx.restore();
           }
-          ctx.lineTo(curX, curY);
-          ctx.strokeStyle = col.hex;
-          ctx.lineWidth = 2.6;
-          ctx.stroke();
 
-          ctx.fillStyle = col.hex;
-          ctx.strokeStyle = '#ffffff';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(curX, curY, 4.8, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
+          for (const b of finishedBadges) {
+            ctx.save();
+            ctx.font = `700 ${kmFontSize}px Inter, system-ui, sans-serif`;
+            ctx.globalAlpha = 0.65;
+            ctx.fillStyle = '#0b1311';
+            ctx.beginPath();
+            ctx.roundRect(b.lx, b.ly, b.pillW, b.pillH, 5);
+            ctx.fill();
+
+            ctx.globalAlpha = 1.0;
+            ctx.strokeStyle = b.colorHex;
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(b.kmLabel, b.lx + b.pillW / 2, b.ly + b.pillH / 2 + 0.5);
+            ctx.restore();
+          }
+        } else {
+          for (const { slot, st } of states) {
+            const trk = slot.track;
+            if (!trk.hasEle || st.progress <= 0) continue;
+            const col = slot.color;
+            const curX = kmToX(st.km);
+            const curY = eleToY(st.ele);
+
+            const grad = ctx.createLinearGradient(0, plotY0, 0, plotY1);
+            grad.addColorStop(0, `${col.hex}42`);
+            grad.addColorStop(1, `${col.hex}08`);
+
+            ctx.beginPath();
+            ctx.moveTo(kmToX(0), plotY1);
+            for (let i = 0; i < st.idx; i++) {
+              ctx.lineTo(kmToX(trk.pts[i].km), eleToY(trk.pts[i].smoothEle));
+            }
+            ctx.lineTo(curX, curY);
+            ctx.lineTo(curX, plotY1);
+            ctx.closePath();
+            ctx.fillStyle = grad;
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.moveTo(kmToX(0), eleToY(trk.pts[0].smoothEle));
+            for (let i = 1; i < st.idx; i++) {
+              ctx.lineTo(kmToX(trk.pts[i].km), eleToY(trk.pts[i].smoothEle));
+            }
+            ctx.lineTo(curX, curY);
+            ctx.strokeStyle = col.hex;
+            ctx.lineWidth = 2.6;
+            ctx.stroke();
+
+            ctx.fillStyle = col.hex;
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(curX, curY, 4.8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        }
+
+        // Biała flaga h max na wierzchu wykresu
+        for (const m of hMaxList) {
+          drawHMaxFlagFromMetrics(m);
         }
 
         if (showPois && inShowPoiOnElev.checked && pois.length > 0) {
@@ -2459,7 +3092,8 @@
             for (const m of poi.trackMatches) {
               const found = states.find((s) => s.slot === m.slot);
               if (!found || found.st.km < m.km) continue;
-              const px = kmToX(m.km);
+              const offsetKm = multiDay ? m.slot.track.cumStartKm : 0;
+              const px = kmToX(offsetKm + m.km);
               const py = eleToY(m.ele);
 
               ctx.save();
@@ -2507,6 +3141,10 @@
         ctx.restore();
       }
 
+      // 6. Znak wodny GPX Alive (65% przezroczystości)
+      drawWatermark(W, H, unitSize, isPortrait, mapY, mapH);
+
+      // 7. Legenda
       if (showLegend) {
         if (isPortrait) {
           drawPortraitTopLegend(W, topHudH, unitSize, currentSimMs, states);
@@ -2516,8 +3154,18 @@
       }
     }
 
-    function drawPortraitTopLegend(W, topHudH, unitSize, currentSimMs, states) {
+    function getHudClockText(currentSimMs, states) {
       const t = tr();
+      if (useClockLabels === 'multiDay') {
+        const sumDone = states.reduce((acc, s) => acc + s.st.km, 0);
+        return `${t.hudTotal}: ${sumDone.toFixed(1)} / ${globalMaxKm.toFixed(1)} km • ${formatClockHHMM(currentSimMs, true)}`;
+      }
+      if (useClockLabels === 'epoch') return `${t.hudHour}: ${formatClockHHMM(currentSimMs)}`;
+      if (useClockLabels === 'timeOfDay') return `${t.hudHour}: ${formatMsOfDayHHMM(currentSimMs)}`;
+      return `${t.hudElapsed}: ${formatClockHHMM(currentSimMs - globalStartMs, true)}`;
+    }
+
+    function drawPortraitTopLegend(W, topHudH, unitSize, currentSimMs, states) {
       const cols = states.length >= 4 ? 2 : 1;
       const headerH = Math.round(unitSize * 0.022);
       const rowH = Math.round(unitSize * 0.021);
@@ -2533,16 +3181,11 @@
       ctx.lineTo(W, topHudH);
       ctx.stroke();
 
-      let clockTxt = '';
-      if (useClockLabels === 'epoch') clockTxt = `${t.hudHour}: ${formatClockHHMM(currentSimMs)}`;
-      else if (useClockLabels === 'timeOfDay') clockTxt = `${t.hudHour}: ${formatMsOfDayHHMM(currentSimMs)}`;
-      else clockTxt = `${t.hudElapsed}: ${formatClockHHMM(currentSimMs - globalStartMs, true)}`;
-
       ctx.fillStyle = '#94a8a0';
       ctx.font = `700 ${Math.round(unitSize * 0.0085)}px Inter, system-ui, sans-serif`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(clockTxt, 18, headerH * 0.65);
+      ctx.fillText(getHudClockText(currentSimMs, states), 18, headerH * 0.65);
 
       const fontSize = Math.round(unitSize * 0.0082);
       states.forEach(({ slot, st }, idx) => {
@@ -2557,7 +3200,7 @@
         ctx.arc(rx + 6, ry, 5, 0, Math.PI * 2);
         ctx.fill();
 
-        const eleTxt = trk.hasEle ? ` • ${Math.round(st.ele)}m` : '';
+        const eleTxt = trk.hasEle && st.progress > 0 ? ` • ${Math.round(st.ele)}m` : '';
         const statusTag = st.status === 'finished' ? ' ✓' : '';
         const rightStr = `${st.km.toFixed(1)}/${trk.totalKm.toFixed(1)} km${eleTxt}${statusTag}`;
 
@@ -2600,16 +3243,11 @@
       ctx.fill();
       ctx.stroke();
 
-      let clockTxt = '';
-      if (useClockLabels === 'epoch') clockTxt = `${t.hudHour}: ${formatClockHHMM(currentSimMs)}`;
-      else if (useClockLabels === 'timeOfDay') clockTxt = `${t.hudHour}: ${formatMsOfDayHHMM(currentSimMs)}`;
-      else clockTxt = `${t.hudElapsed}: ${formatClockHHMM(currentSimMs - globalStartMs, true)}`;
-
       ctx.fillStyle = '#94a8a0';
       ctx.font = `700 ${Math.round(unitSize * (compact ? 0.0078 : 0.0085))}px Inter, system-ui, sans-serif`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(clockTxt, bx + 13, by + headerH * 0.62);
+      ctx.fillText(getHudClockText(currentSimMs, states), bx + 13, by + headerH * 0.62);
 
       const fontSize = Math.round(unitSize * (compact ? 0.0078 : 0.009));
       states.forEach(({ slot, st }, idx) => {
@@ -2634,7 +3272,7 @@
         ctx.textAlign = 'right';
         ctx.fillStyle = st.status === 'finished' ? '#4ade80' : '#e2e8f0';
         ctx.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
-        const eleTxt = trk.hasEle ? ` • ${Math.round(st.ele)}m` : '';
+        const eleTxt = trk.hasEle && st.progress > 0 ? ` • ${Math.round(st.ele)}m` : '';
         const statusTag = st.status === 'waiting' ? t.hudWait : (st.status === 'finished' ? ' ✓' : '');
         ctx.fillText(`${st.km.toFixed(1)}/${trk.totalKm.toFixed(1)} km${eleTxt}${statusTag}`, bx + boxW - 13, ry);
       });
@@ -2650,7 +3288,7 @@
         return;
       }
       const poiTxt = pois.length ? ` • ${pois.length} POI` : '';
-      statusText.textContent = t.statusLoaded(active.length, poiTxt, globalMaxKm.toFixed(1));
+      statusText.textContent = t.statusLoaded(active.length, poiTxt, globalMaxKm.toFixed(1), isMultiDayActive());
     }
 
     function loop(ts) {
@@ -2735,14 +3373,36 @@
     });
 
     slotFileInput.addEventListener('change', (e) => {
-      if (e.target.files[0]) loadFilesIntoSlots([e.target.files[0]], pendingSlotIndex);
+      if (e.target.files.length) loadFilesIntoSlots(e.target.files, pendingSlotIndex);
+      slotFileInput.value = '';
     });
 
     dropOverlay.addEventListener('click', () => fileInput.click());
     dropZone.addEventListener('dragover', (e) => e.preventDefault());
     dropZone.addEventListener('drop', (e) => {
       e.preventDefault();
-      if (e.dataTransfer.files.length) loadFilesIntoSlots(e.dataTransfer.files, null);
+      if (e.dataTransfer.files && e.dataTransfer.files.length) {
+        loadFilesIntoSlots(e.dataTransfer.files, null);
+      }
+    });
+
+    inMultiDay.addEventListener('change', () => {
+      const active = getActiveSlots();
+      if (inMultiDay.checked && active.length < 2) {
+        inMultiDay.checked = false;
+        alert(tr().alertMultiDayNeedMore);
+        return;
+      }
+      if (active.length) {
+        recomputeGlobalTimeline();
+        startAnimation();
+      }
+    });
+
+    inUseGpxPace.addEventListener('change', () => {
+      if (getActiveSlots().length && !isPaused) {
+        startAnimation();
+      }
     });
 
     inTimeSync.addEventListener('change', () => {
@@ -2804,7 +3464,6 @@
       if (!getActiveSlots().length || isRecording) return;
       setPickMode(null);
 
-      // Wideo zawsze nagrywa pełny przejazd od początku do końca (ignoruje pauzę podglądu)
       isPaused = false;
       updatePauseBtnUI();
 
@@ -2869,7 +3528,7 @@
       }, dur + 500);
     });
 
-    applyLanguage(currentLang);
+    applyLanguage(currentLang, false);
   </script>
 </body>
 </html>
