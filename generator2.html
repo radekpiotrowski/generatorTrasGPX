@@ -2301,7 +2301,6 @@
     }
     function lerp(a, b, t) { return a + (b - a) * t; }
 
-    // Oblicza pozycję na tracku: ON = realne tempo i pauzy z GPX, OFF = płynna stała prędkość
     function getTrackStateAtSimTime(trk, currentSimMs) {
       const pts = trk.pts;
       if (currentSimMs <= trk.simStartMs) {
@@ -2751,7 +2750,7 @@
 
         const padL = W * 0.055;
         const padR = W * 0.025;
-        const padT = elevH * 0.22; // wyższy margines górny na ramki km dni i etykiety POI bez zasłaniania profilu
+        const padT = elevH * 0.22;
         const padB = elevH * 0.17;
         const plotW = W - padL - padR;
         const plotH = elevH - padT - padB;
@@ -2780,7 +2779,7 @@
         }
 
         if (multiDay) {
-          // Jedna ciągła linia z podziałem dni pionową linią przerywaną + ramka z sumą km od początku
+          // Jedna ciągła linia; po przejechaniu danego etapu pojawia się pionowa linia przerywana + ramka z sumą km na końcu tego śladu
           states.forEach(({ slot, st }, idx) => {
             const trk = slot.track;
             if (!trk.hasEle || st.progress <= 0) return;
@@ -2814,11 +2813,12 @@
             ctx.lineWidth = 2.8;
             ctx.stroke();
 
-            // Oddzielenie każdego kolejnego dnia pionową linią przerywaną + ramka z sumą km (ponad profilem!)
-            if (idx > 0) {
-              const sepX = kmToX(offsetKm);
+            // Po przejechaniu etapu: pionowa linia przerywana + ramka z sumą km na końcu śladu (kolor tego tracka)
+            if (st.status === 'finished') {
+              const endKm = offsetKm + trk.totalKm;
+              const sepX = kmToX(endKm);
               const kmFontSize = Math.max(10, Math.round(unitSize * 0.0068));
-              const kmLabel = `${offsetKm >= 100 ? Math.round(offsetKm) : offsetKm.toFixed(1)} km`;
+              const kmLabel = `${endKm >= 100 ? Math.round(endKm) : endKm.toFixed(1)} km`;
 
               ctx.save();
               ctx.font = `700 ${kmFontSize}px Inter, system-ui, sans-serif`;
@@ -2828,7 +2828,7 @@
               const lx = Math.max(padL, Math.min(W - padR - pillW, sepX - pillW / 2));
               const ly = py0 + 4;
 
-              // Pionowa linia przerywana od dołu ramki aż do osi X
+              // Pionowa linia przerywana na końcu etapu (od dołu ramki do osi X)
               ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
               ctx.lineWidth = 1.5;
               ctx.setLineDash([5, 4]);
@@ -2838,7 +2838,7 @@
               ctx.stroke();
               ctx.setLineDash([]);
 
-              // Ramka z przebiegiem km: tło 65% przezroczystości, obramowanie 100% w kolorze tracka
+              // Ramka: tło 65% przezroczystości, obramowanie 100% w kolorze tracka
               ctx.globalAlpha = 0.65;
               ctx.fillStyle = '#0b1311';
               ctx.beginPath();
@@ -3288,7 +3288,6 @@
       if (!getActiveSlots().length || isRecording) return;
       setPickMode(null);
 
-      // Wideo zawsze nagrywa pełny przejazd od początku do końca (ignoruje pauzę podglądu)
       isPaused = false;
       updatePauseBtnUI();
 
