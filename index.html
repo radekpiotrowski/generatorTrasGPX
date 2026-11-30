@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GPX Alive</title>
-  <meta name="description" content="Free GPX to video animation maker. Upload one or many GPX tracks, add POIs and export 60 FPS videos for Reels, Shorts and YouTube. Runs in your browser." />
+  <title>GPX Alive – Free GPX to Video Animation Maker</title>
+  <meta name="description" content="GPX Alive is a free GPX to video animation maker. Upload one or many GPX tracks or a .zip archive, animate multi-day trips, add POIs and export 60 FPS videos for Reels, Shorts and YouTube." />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="GPX Alive" />
-  <meta property="og:description" content="Turn GPX Tracks into Video Animations. Animate your route on a map, compare multiple tracks side by side and export ready-to-post video. Free, no sign-up, 100% private." />
+  <meta property="og:title" content="GPX Alive – Turn GPX Tracks into Video Animations" />
+  <meta property="og:description" content="Animate your route or multi-day trip on a map with GPX Alive, compare multiple tracks side by side and export ready-to-post video. Free, no sign-up, 100% private." />
   <link rel="icon" type="image/svg+xml" href="./logo.svg" />
 
   <script type="application/ld+json">
@@ -54,6 +54,14 @@
           "@type": "Answer",
           "text": "Export them from Strava, Garmin Connect, Komoot, Veloplanner and most other sports or route-planning apps."
         }
+      },
+      {
+        "@type": "Question",
+        "name": "Can I animate a multi-day trip from several GPX files?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Enable \"Multi-day trip\" in GPX Alive, upload multiple GPX files (or a single .zip archive) and drag cards to set their order. Stages play sequentially on one continuous elevation chart with total distance and the highest point (h max)."
+        }
       }
     ]
   }
@@ -91,7 +99,7 @@
 
     .container {
       width: 100%;
-      max-width: 1140px;
+      max-width: 1180px;
       margin: 0 auto;
       padding: 0 20px;
     }
@@ -116,8 +124,9 @@
       align-items: center;
       gap: 10px;
       font-weight: 800;
-      font-size: 15px;
+      font-size: 16px;
       letter-spacing: -0.01em;
+      white-space: nowrap;
     }
     .brand-badge {
       width: 36px;
@@ -137,11 +146,12 @@
     .nav-links {
       display: flex;
       align-items: center;
-      gap: 18px;
+      gap: 20px;
       font-size: 14px;
       font-weight: 600;
       color: var(--muted);
     }
+    .nav-links a { white-space: nowrap; }
     .nav-links a:hover { color: var(--text); }
     .nav-actions {
       display: flex;
@@ -186,6 +196,7 @@
       font-weight: 700;
       cursor: pointer;
       border: 1px solid var(--border);
+      white-space: nowrap;
       transition: transform 0.14s ease, background 0.15s ease, box-shadow 0.15s ease;
     }
     .btn:hover { transform: translateY(-1px); }
@@ -251,7 +262,7 @@
     }
     .hero p {
       margin: 0 auto 28px;
-      max-width: 680px;
+      max-width: 700px;
       font-size: clamp(15px, 2vw, 18px);
       color: var(--muted);
     }
@@ -288,15 +299,16 @@
     }
     .sec-head p {
       margin: 0 auto;
-      max-width: 620px;
+      max-width: 660px;
       color: var(--muted);
       font-size: 15px;
     }
 
+    /* 3 kafelki wideo obok siebie na desktopie */
     .demo-grid {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 22px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 18px;
     }
     .demo-card {
       background: var(--card);
@@ -326,15 +338,15 @@
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 20px;
+      padding: 16px;
       text-align: center;
       color: var(--muted);
-      font-size: 13px;
+      font-size: 12.5px;
       background: radial-gradient(circle at center, rgba(249, 115, 22, 0.1), #0b1412 75%);
     }
-    .video-fallback strong { color: var(--text); margin-bottom: 6px; font-size: 15px; }
+    .video-fallback strong { color: var(--text); margin-bottom: 6px; font-size: 14px; }
     .demo-body {
-      padding: 18px 20px;
+      padding: 16px 18px;
       display: flex;
       flex-direction: column;
       gap: 6px;
@@ -350,8 +362,12 @@
       background: rgba(249, 115, 22, 0.14);
       color: #fdba74;
     }
-    .demo-body h3 { margin: 2px 0 0; font-size: 18px; }
-    .demo-body p { margin: 0; font-size: 14px; color: var(--muted); }
+    .demo-tag.multiday {
+      background: rgba(56, 189, 248, 0.14);
+      color: #7dd3fc;
+    }
+    .demo-body h3 { margin: 2px 0 0; font-size: 16.5px; line-height: 1.3; }
+    .demo-body p { margin: 0; font-size: 13.5px; color: var(--muted); }
 
     .steps-grid {
       display: grid;
@@ -469,7 +485,7 @@
       .nav-links { display: none; }
     }
     @media (max-width: 560px) {
-      .brand span { font-size: 13px; }
+      .brand span { font-size: 14px; }
       .nav-actions .btn-coffee { display: none; }
       .hero { padding-top: 40px; }
     }
@@ -494,7 +510,7 @@
             <circle cx="47" cy="19" r="6.8" fill="#0f1b18" stroke="#ffffff" stroke-width="4" />
           </svg>
         </div>
-        <span data-i18n="brandName">GPX Alive – GPX to Video Animation Maker</span>
+        <span>GPX Alive</span>
       </a>
 
       <nav class="nav-links">
@@ -517,12 +533,13 @@
   </header>
 
   <main>
+    <!-- HERO -->
     <section class="hero">
       <div class="container">
         <div class="pill" data-i18n="heroPill">100% free • No sign-up • Runs locally in your browser</div>
         <h1 data-i18n-html="heroTitle">Turn <span>GPX</span> files into animated route videos</h1>
         <p data-i18n="heroSub">
-          Upload one track or compare several riders at once. Add POIs, pick a map style and export a ready-to-share video for Strava, YouTube or Instagram Reels.
+          Upload one track, compare several riders at once, or animate a multi-day trip stage by stage. Add POIs, pick a map style and export video for Strava, YouTube or Instagram Reels.
         </p>
         <div class="hero-cta">
           <a href="./generator.html" class="btn btn-primary btn-lg" data-i18n="heroCtaOpen">Open Generator →</a>
@@ -537,14 +554,16 @@
       </div>
     </section>
 
+    <!-- PODGLĄD WIDEO (3 kafelki: Single, Multi, Multi-day) -->
     <section id="demo">
       <div class="container">
         <div class="sec-head">
           <h2 data-i18n="demoTitle">See GPX animations in action</h2>
-          <p data-i18n="demoSub">Two typical GPX to video scenarios: a solo trip and a group ride or race with multiple tracks on a single map.</p>
+          <p data-i18n="demoSub">Three GPX to video scenarios: a solo trip, multiple riders side by side, and a sequential multi-day adventure.</p>
         </div>
 
         <div class="demo-grid">
+          <!-- Kafelek 1: 1 plik GPX -->
           <div class="demo-card">
             <div class="demo-media">
               <video autoplay loop muted playsinline controls id="vidSingle" aria-label="Single GPX to video animation with elevation profile">
@@ -559,10 +578,11 @@
             <div class="demo-body">
               <span class="demo-tag" data-i18n="demo1Tag">1 GPX file</span>
               <h3 data-i18n="demo1Title">Single GPX to video animation with elevation profile</h3>
-              <p data-i18n="demo1Desc">Smooth GPX animation on the map synced with an elevation chart and POI markers - great for bike trip or hiking recaps.</p>
+              <p data-i18n="demo1Desc">Smooth GPX animation on the map synced with an elevation chart, h max flag and POI markers - great for bike trip or hiking recaps.</p>
             </div>
           </div>
 
+          <!-- Kafelek 2: Wiele tras naraz -->
           <div class="demo-card">
             <div class="demo-media">
               <video autoplay loop muted playsinline controls id="vidMulti" aria-label="Multi-track GPX animation in real time">
@@ -580,10 +600,30 @@
               <p data-i18n="demo2Desc">Real start and finish times, custom labels moving with dots, shared elevation chart, and colorful tactical POI markers.</p>
             </div>
           </div>
+
+          <!-- Kafelek 3: Trip wielodniowy -->
+          <div class="demo-card">
+            <div class="demo-media">
+              <video autoplay loop muted playsinline controls id="vidMultiDay" aria-label="Multi-day trip GPX animation stage by stage">
+                <source src="./demo-multiday.mp4" type="video/mp4" />
+                <source src="./demo-multiday.webm" type="video/webm" />
+              </video>
+              <div class="video-fallback" id="fbMultiDay">
+                <strong data-i18n="fb3Title">Multi-day trip GPX animation</strong>
+                <span data-i18n-html="fb3Sub">Place your exported clip as <code>demo-multiday.mp4</code> (or <code>.webm</code>) next to <code>index.html</code> to display it here.</span>
+              </div>
+            </div>
+            <div class="demo-body">
+              <span class="demo-tag multiday" data-i18n="demo3Tag">Multi-day trip</span>
+              <h3 data-i18n="demo3Title">Multi-day GPX animation stage by stage</h3>
+              <p data-i18n="demo3Desc">Plays stages sequentially day after day on one continuous elevation chart with total distance, stage dividers and max altitude (h max).</p>
+            </div>
+          </div>
         </div>
       </div>
     </section>
 
+    <!-- JAK TO DZIAŁA (3 KROKI) -->
     <section id="jak-dziala">
       <div class="container">
         <div class="sec-head">
@@ -593,13 +633,13 @@
         <div class="steps-grid">
           <div class="step-card">
             <div class="step-num">1</div>
-            <h3 data-i18n="step1Title">Upload your GPX files</h3>
-            <p data-i18n-html="step1Desc">Export a track from Strava, Garmin, Komoot or Veloplanner and drop it on the page. Add more tracks with <strong>"Add another GPX"</strong>.</p>
+            <h3 data-i18n="step1Title">Upload your GPX files or .zip</h3>
+            <p data-i18n-html="step1Desc">Export tracks from Strava, Garmin, Komoot or Veloplanner and drop one, multiple GPX files or a <strong>.zip</strong> archive. Reorder stages anytime with drag &amp; drop.</p>
           </div>
           <div class="step-card">
             <div class="step-num">2</div>
             <h3 data-i18n="step2Title">Set up map, colors and POIs</h3>
-            <p data-i18n="step2Desc">Choose a map style, video format and track names, then place your own points of interest on the map.</p>
+            <p data-i18n="step2Desc">Choose a map style, video format, parallel or multi-day mode and track names, then place your own points of interest on the map.</p>
           </div>
           <div class="step-card">
             <div class="step-num">3</div>
@@ -610,6 +650,7 @@
       </div>
     </section>
 
+    <!-- FUNKCJE -->
     <section id="opcje">
       <div class="container">
         <div class="sec-head">
@@ -624,18 +665,18 @@
           </div>
           <div class="feat-card">
             <div class="feat-ico">⏱️</div>
-            <h3 data-i18n="f2Title">Real-time sync</h3>
-            <p data-i18n="f2Desc">The animation reads start and end times from each GPX file, so you see the real pace and order on the route.</p>
+            <h3 data-i18n="f2Title">Real-time sync &amp; multi-day mode</h3>
+            <p data-i18n="f2Desc">Compare riders by real clock time &amp; GPX pace, or switch on "Multi-day trip" to play stages sequentially one after another.</p>
           </div>
           <div class="feat-card">
             <div class="feat-ico">⛰️</div>
-            <h3 data-i18n="f3Title">Shared elevation profile</h3>
-            <p data-i18n="f3Desc">All tracks on one chart, scaled to the longest route. Turn it off for a bigger map.</p>
+            <h3 data-i18n="f3Title">Shared elevation &amp; h max</h3>
+            <p data-i18n="f3Desc">All tracks on one chart (or one continuous multi-colored profile for multi-day trips) with highest peak flag (h max).</p>
           </div>
           <div class="feat-card">
             <div class="feat-ico">📍</div>
             <h3 data-i18n="f4Title">Custom POIs</h3>
-            <p data-i18n-html="f4Desc">Import waypoints from GPX, click the map or paste <code>lat, lon</code> coordinates. Change icons, size and labels.</p>
+            <p data-i18n-html="f4Desc">Import waypoints from GPX, click the map or paste <code>lat, lon</code> coordinates. Pause preview to adjust icons, size and labels.</p>
           </div>
           <div class="feat-card">
             <div class="feat-ico">📱</div>
@@ -645,12 +686,13 @@
           <div class="feat-card">
             <div class="feat-ico">🔒</div>
             <h3 data-i18n="f6Title">100% private</h3>
-            <p data-i18n="f6Desc">Your GPX files are processed in your browser's memory. Nothing is stored or sent to a server.</p>
+            <p data-i18n="f6Desc">Your GPX files and .zip archives are processed in your browser's memory. Nothing is stored or sent to a server.</p>
           </div>
         </div>
       </div>
     </section>
 
+    <!-- FAQ -->
     <section id="faq">
       <div class="container">
         <div class="sec-head">
@@ -678,10 +720,15 @@
             <summary data-i18n="q5">Where can I get GPX files?</summary>
             <p data-i18n="a5">Export them from Strava, Garmin Connect, Komoot, Veloplanner and most other sports or route-planning apps.</p>
           </details>
+          <details class="faq-item">
+            <summary data-i18n="q6">Can I animate a multi-day trip from several GPX files?</summary>
+            <p data-i18n="a6">Yes. Enable "Multi-day trip" in GPX Alive, upload multiple GPX files (or a single .zip archive) and drag cards to set their order. Stages play sequentially on one continuous elevation chart with total distance and the highest point (h max).</p>
+          </details>
         </div>
       </div>
     </section>
 
+    <!-- WSPARCIE BUYCOFFEE -->
     <section id="wsparcie">
       <div class="container">
         <div class="coffee-box">
@@ -712,11 +759,10 @@
   <script>
     const I18N = {
       en: {
-        docTitle: 'GPX Alive',
-        metaDesc: 'Free GPX to video animation maker. Upload one or many GPX tracks, add POIs and export 60 FPS videos for Reels, Shorts and YouTube. Runs in your browser.',
+        docTitle: 'GPX Alive – Free GPX to Video Animation Maker',
+        metaDesc: 'GPX Alive is a free GPX to video animation maker. Upload one or many GPX tracks or a .zip archive, animate multi-day trips, add POIs and export 60 FPS videos for Reels, Shorts and YouTube.',
         ogTitle: 'GPX Alive – Turn GPX Tracks into Video Animations',
-        ogDesc: 'Animate your route on a map, compare multiple tracks side by side and export ready-to-post video. Free, no sign-up, 100% private.',
-        brandName: 'GPX Alive',
+        ogDesc: 'Animate your route or multi-day trip on a map with GPX Alive, compare multiple tracks side by side and export ready-to-post video. Free, no sign-up, 100% private.',
         navDemo: 'Examples',
         navHow: 'How it works',
         navOptions: 'Features',
@@ -726,44 +772,49 @@
         navLaunch: 'Launch GPX Alive',
         heroPill: '100% free • No sign-up • Runs locally in your browser',
         heroTitle: 'Turn <span>GPX</span> files into animated route videos',
-        heroSub: 'Upload one track or compare several riders at once. Add POIs, pick a map style and export a ready-to-share video for Strava, YouTube or Instagram Reels.',
+        heroSub: 'Upload one track, compare several riders at once, or animate a multi-day trip stage by stage. Add POIs, pick a map style and export video for Strava, YouTube or Instagram Reels.',
         heroCtaOpen: 'Open Generator →',
         heroCtaDemo: 'See examples',
         trust1: 'No GPX upload to any server',
         trust2: '60 FPS video export',
         trust3: '16:9, 9:16 and 1:1 formats',
         demoTitle: 'See GPX animations in action',
-        demoSub: 'Two typical GPX to video scenarios: a solo trip and a group ride or race with multiple tracks on a single map.',
+        demoSub: 'Three GPX to video scenarios: a solo trip, multiple riders side by side, and a sequential multi-day adventure.',
         fb1Title: 'Single route GPX animation',
         fb1Sub: 'Place your exported clip as <code>demo-single.mp4</code> (or <code>.webm</code>) next to <code>index.html</code> to display it here.',
         demo1Tag: '1 GPX file',
         demo1Title: 'Single GPX to video animation with elevation profile',
-        demo1Desc: 'Smooth GPX animation on the map synced with an elevation chart and POI markers - great for bike trip or hiking recaps.',
+        demo1Desc: 'Smooth GPX animation on the map synced with an elevation chart, h max flag and POI markers - great for bike trip or hiking recaps.',
         fb2Title: 'Multi-track GPX animation',
         fb2Sub: 'Place your exported clip as <code>demo-multi.mp4</code> (or <code>.webm</code>) next to <code>index.html</code> to display it here.',
         demo2Tag: 'Multi-GPX + POI',
         demo2Title: 'Multiple GPX tracks in one GPX to video animation',
         demo2Desc: 'Real start and finish times, custom labels moving with dots, shared elevation chart, and colorful tactical POI markers.',
+        fb3Title: 'Multi-day trip GPX animation',
+        fb3Sub: 'Place your exported clip as <code>demo-multiday.mp4</code> (or <code>.webm</code>) next to <code>index.html</code> to display it here.',
+        demo3Tag: 'Multi-day trip',
+        demo3Title: 'Multi-day GPX animation stage by stage',
+        demo3Desc: 'Plays stages sequentially day after day on one continuous elevation chart with total distance, stage dividers and max altitude (h max).',
         howTitle: 'How to make a GPX video in 3 steps',
-        step1Title: 'Upload your GPX files',
-        step1Desc: 'Export a track from Strava, Garmin, Komoot or Veloplanner and drop it on the page. Add more tracks with <strong>"Add another GPX"</strong>.',
+        step1Title: 'Upload your GPX files or .zip',
+        step1Desc: 'Export tracks from Strava, Garmin, Komoot or Veloplanner and drop one, multiple GPX files or a <strong>.zip</strong> archive. Reorder stages anytime with drag &amp; drop.',
         step2Title: 'Set up map, colors and POIs',
-        step2Desc: 'Choose a map style, video format and track names, then place your own points of interest on the map.',
+        step2Desc: 'Choose a map style, video format, parallel or multi-day mode and track names, then place your own points of interest on the map.',
         step3Title: 'Click "Generate video"',
         step3Desc: 'GPX Alive loads the map tiles and renders a smooth video file ready for social media.',
         optTitle: 'Features',
         f1Title: '8 map styles',
         f1Desc: 'OpenStreetMap, a custom vector Dark Mode, Topo 3D relief shading, CyclOSM, OpenTopoMap and Satellite.',
-        f2Title: 'Real-time sync',
-        f2Desc: 'The animation reads start and end times from each GPX file, so you see the real pace and order on the route.',
-        f3Title: 'Shared elevation profile',
-        f3Desc: 'All tracks on one chart, scaled to the longest route. Turn it off for a bigger map.',
+        f2Title: 'Real-time sync & multi-day mode',
+        f2Desc: 'Compare riders by real clock time & GPX pace, or switch on "Multi-day trip" to play stages sequentially one after another.',
+        f3Title: 'Shared elevation & h max',
+        f3Desc: 'All tracks on one chart (or one continuous multi-colored profile for multi-day trips) with highest peak flag (h max).',
         f4Title: 'Custom POIs',
-        f4Desc: 'Import waypoints from GPX, click the map or paste <code>lat, lon</code> coordinates. Change icons, size and labels.',
+        f4Desc: 'Import waypoints from GPX, click the map or paste <code>lat, lon</code> coordinates. Pause preview to adjust icons, size and labels.',
         f5Title: '16:9, 9:16 and 1:1',
         f5Desc: 'In vertical mode the legend sits above the map so it never covers your tracks.',
         f6Title: '100% private',
-        f6Desc: "Your GPX files are processed in your browser's memory. Nothing is stored or sent to a server.",
+        f6Desc: "Your GPX files and .zip archives are processed in your browser's memory. Nothing is stored or sent to a server.",
         faqTitle: 'Frequently Asked Questions',
         q1: 'How do I convert a GPX file to a video?',
         a1: 'Upload your GPX file to GPX Alive, choose a map style and video format, then click "Generate video". The route is animated on the map and saved as a video file.',
@@ -775,6 +826,8 @@
         a4: 'Yes. Add multiple GPX files, give each a name and color, and watch them move on the same map and elevation chart.',
         q5: 'Where can I get GPX files?',
         a5: 'Export them from Strava, Garmin Connect, Komoot, Veloplanner and most other sports or route-planning apps.',
+        q6: 'Can I animate a multi-day trip from several GPX files?',
+        a6: 'Yes. Enable "Multi-day trip" in GPX Alive, upload multiple GPX files (or a single .zip archive) and drag cards to set their order. Stages play sequentially on one continuous elevation chart with total distance and the highest point (h max).',
         coffeeTitle: 'Like GPX Alive? Buy me a coffee ☕',
         coffeeDesc: 'GPX Alive is completely free and ad-free. If it helped you make a great video of your trip or race, you can support the project with a small coffee.',
         coffeeBtn: '☕ Support on buycoffee.to',
@@ -783,11 +836,10 @@
         footerAttr: 'Map tiles & data: © OpenStreetMap contributors, OpenTopoMap, CyclOSM, OpenFreeMap, Esri.'
       },
       pl: {
-        docTitle: 'GPX Alive',
-        metaDesc: 'Darmowy generator animacji tras GPX. Wgraj jeden lub wiele śladów, dodaj POI i pobierz wideo 60 FPS na Reels, Shorts i YouTube. Działa w przeglądarce.',
+        docTitle: 'GPX Alive – generator animacji tras GPX',
+        metaDesc: 'GPX Alive to darmowy generator animacji tras GPX. Wgraj jeden lub wiele śladów (albo plik .zip), animuj wyprawy wielodniowe, dodaj POI i pobierz wideo 60 FPS na Reels, Shorts i YouTube.',
         ogTitle: 'GPX Alive – zamień ślad GPX w animację wideo',
-        ogDesc: 'Animuj trasę na mapie, porównaj kilka przejazdów naraz i pobierz gotowe wideo. Za darmo, bez logowania, 100% prywatnie.',
-        brandName: 'GPX Alive',
+        ogDesc: 'Animuj trasę lub wyprawę wielodniową na mapie w GPX Alive, porównaj kilka przejazdów naraz i pobierz gotowe wideo. Za darmo, bez logowania, 100% prywatnie.',
         navDemo: 'Przykłady',
         navHow: 'Jak to działa',
         navOptions: 'Funkcje',
@@ -797,44 +849,49 @@
         navLaunch: 'Uruchom GPX Alive',
         heroPill: '100% za darmo • Bez logowania • Działa lokalnie w przeglądarce',
         heroTitle: 'Zamień pliki <span>GPX</span> w animowane wideo trasy',
-        heroSub: 'Wgraj jedną trasę albo porównaj przejazd kilku osób naraz. Dodaj punkty POI, wybierz styl mapy i pobierz gotowe wideo na Stravę, YouTube lub Instagram Reels.',
+        heroSub: 'Wgraj jedną trasę, porównaj przejazd kilku osób naraz albo zanimuj wielodniową wyprawę etap po etapie. Dodaj punkty POI, wybierz styl mapy i pobierz wideo na Stravę, YouTube lub Instagram Reels.',
         heroCtaOpen: 'Otwórz generator →',
         heroCtaDemo: 'Zobacz przykłady',
         trust1: 'Zero wysyłania GPX na serwer',
         trust2: 'Eksport wideo 60 FPS',
         trust3: 'Formaty 16:9, 9:16 i 1:1',
         demoTitle: 'Zobacz animacje GPX w akcji',
-        demoSub: 'Dwa typowe scenariusze: pojedyncza wyprawa oraz wspólny przejazd lub rywalizacja kilku plików GPX na jednej mapie.',
+        demoSub: 'Trzy scenariusze GPX na wideo: pojedyncza wyprawa, wspólny przejazd kilku osób oraz sekwencyjny trip wielodniowy.',
         fb1Title: 'Podgląd pojedynczej trasy',
         fb1Sub: 'Wrzuć wygenerowany klip jako <code>demo-single.mp4</code> (lub <code>.webm</code>) obok <code>index.html</code>, a pojawi się tutaj automatycznie.',
         demo1Tag: '1 plik GPX',
         demo1Title: 'Pojedyncza animacja GPX z profilem wysokości',
-        demo1Desc: 'Płynne rysowanie śladu na mapie wraz z wykresem przewyższeń i punktami POI - idealne na podsumowanie wycieczki lub trekkingu.',
+        demo1Desc: 'Płynne rysowanie śladu na mapie wraz z wykresem przewyższeń, flagą h max i punktami POI - idealne na podsumowanie wycieczki lub trekkingu.',
         fb2Title: 'Podgląd wielu tras naraz',
         fb2Sub: 'Wrzuć wygenerowany klip jako <code>demo-multi.mp4</code> (lub <code>.webm</code>) obok <code>index.html</code>, a pojawi się tutaj automatycznie.',
         demo2Tag: 'Multi-GPX + POI',
         demo2Title: 'Wiele śladów GPX na jednej animacji i wykresie',
         demo2Desc: 'Różne godziny startu i mety, własne nazwy przy kropkach, wspólny wykres wysokości oraz kolorowe znaczniki taktyczne POI.',
+        fb3Title: 'Podgląd tripu wielodniowego',
+        fb3Sub: 'Wrzuć wygenerowany klip jako <code>demo-multiday.mp4</code> (lub <code>.webm</code>) obok <code>index.html</code>, a pojawi się tutaj automatycznie.',
+        demo3Tag: 'Trip wielodniowy',
+        demo3Title: 'Wielodniowa animacja GPX etap po etapie',
+        demo3Desc: 'Odtwarza etapy po kolei dzień po dniu na jednym ciągłym wykresie wysokości z sumą km, podziałem etapów i szczytem h max.',
         howTitle: 'Jak zrobić wideo z pliku GPX w 3 krokach',
-        step1Title: 'Wgraj pliki GPX',
-        step1Desc: 'Wyeksportuj ślad ze Stravy, Garmina, Komoota lub Veloplannera i przeciągnij na stronę. Kolejne trasy dodasz przyciskiem <strong>„Dodaj kolejny GPX”</strong>.',
+        step1Title: 'Wgraj pliki GPX lub paczkę .zip',
+        step1Desc: 'Wyeksportuj ślady ze Stravy, Garmina, Komoota lub Veloplannera i wrzuć jeden, wiele plików GPX albo archiwum <strong>.zip</strong>. Kolejność zmienisz łatwo przez przeciąganie.',
         step2Title: 'Ustaw mapę, kolory i POI',
-        step2Desc: 'Wybierz styl mapy, format wideo i nazwy tras, a potem zaznacz własne punkty POI na mapie.',
+        step2Desc: 'Wybierz styl mapy, format wideo, tryb równoległy lub wielodniowy i nazwy tras, a potem zaznacz własne punkty POI na mapie.',
         step3Title: 'Kliknij „Generuj video”',
         step3Desc: 'GPX Alive wczyta kafelki mapy i zapisze płynny plik wideo gotowy do publikacji w mediach społecznościowych.',
         optTitle: 'Funkcje',
         f1Title: '8 podkładów mapowych',
         f1Desc: 'OpenStreetMap, autorski wektorowy Dark Mode, Topo 3D z cieniowaniem gór, CyclOSM, OpenTopoMap i Satelita.',
-        f2Title: 'Synchronizacja czasu',
-        f2Desc: 'Animacja odczytuje godziny startu i mety z każdego pliku GPX, więc widać realne tempo i kolejność na trasie.',
-        f3Title: 'Wspólny wykres wysokości',
-        f3Desc: 'Wszystkie trasy na jednym wykresie, dopasowanym do najdłuższej. Możesz go wyłączyć, żeby powiększyć mapę.',
+        f2Title: 'Synchronizacja czasu i tryb wielodniowy',
+        f2Desc: 'Porównuj przejazdy wg realnej godziny i tempa z GPX albo włącz „Trip wielodniowy”, by odtwarzać etapy po kolei.',
+        f3Title: 'Wspólny wykres i h max',
+        f3Desc: 'Wszystkie trasy na jednym wykresie (lub ciągła wielokolorowa linia dla wypraw wielodniowych) z flagą najwyższego punktu h max.',
         f4Title: 'Własne punkty POI',
-        f4Desc: 'Importuj waypointy z GPX, klikaj w mapę albo wklej współrzędne <code>lat, lon</code>. Zmieniaj ikony, skalę i etykiety.',
+        f4Desc: 'Importuj waypointy z GPX, klikaj w mapę albo wklej współrzędne <code>lat, lon</code>. Zatrzymaj podgląd na pauzie i zmieniaj ikony, skalę oraz etykiety.',
         f5Title: 'Formaty 16:9, 9:16 i 1:1',
         f5Desc: 'W trybie pionowym legenda układa się nad mapą i nie zasłania tras.',
         f6Title: '100% prywatności',
-        f6Desc: 'Pliki GPX są przetwarzane w pamięci Twojej przeglądarki. Nic nie jest zapisywane ani wysyłane na serwer.',
+        f6Desc: 'Pliki GPX oraz archiwa .zip są przetwarzane w pamięci Twojej przeglądarki. Nic nie jest zapisywane ani wysyłane na serwer.',
         faqTitle: 'Najczęściej zadawane pytania (FAQ)',
         q1: 'Jak zamienić plik GPX na wideo?',
         a1: 'Wgraj plik GPX do GPX Alive, wybierz styl mapy i format wideo, a potem kliknij „Generuj video”. Trasa zostanie zanimowana na mapie i zapisana jako plik wideo.',
@@ -846,6 +903,8 @@
         a4: 'Tak. Dodaj kilka plików GPX, nadaj im nazwy i kolory, a zobaczysz je na jednej mapie i jednym wykresie wysokości.',
         q5: 'Skąd wziąć plik GPX?',
         a5: 'Wyeksportuj go ze Stravy, Garmin Connect, Komoota, Veloplannera i większości aplikacji sportowych lub do planowania tras.',
+        q6: 'Czy mogę zrobić animację wielodniowej podróży z kilku plików GPX?',
+        a6: 'Tak. Zaznacz „Trip wielodniowy” w GPX Alive, wgraj kilka plików GPX (lub jedną paczkę .zip) i ustaw ich kolejność przeciągając kafelki. Etapy odtworzą się jeden po drugim na ciągłym wykresie wysokości z sumą km i szczytem h max.',
         coffeeTitle: 'Podoba Ci się GPX Alive? Postaw mi kawę ☕',
         coffeeDesc: 'GPX Alive jest całkowicie darmowy i bez reklam. Jeśli pomógł Ci przygotować fajny film z wyprawy lub zawodów, możesz dobrowolnie wesprzeć projekt symboliczną kawą.',
         coffeeBtn: '☕ Wesprzyj na buycoffee.to',
@@ -855,7 +914,20 @@
       }
     };
 
-    function applyLanguage(lang) {
+    function detectInitialLang() {
+      const urlLang = new URLSearchParams(window.location.search).get('lang');
+      if (urlLang === 'pl' || urlLang === 'en') return urlLang;
+
+      const saved = localStorage.getItem('gpx_anim_lang');
+      if (saved === 'pl' || saved === 'en') return saved;
+
+      const langs = (navigator.languages && navigator.languages.length)
+        ? navigator.languages
+        : [navigator.language || navigator.userLanguage || 'en'];
+      return langs.some((l) => String(l).toLowerCase().startsWith('pl')) ? 'pl' : 'en';
+    }
+
+    function applyLanguage(lang, saveChoice = false) {
       const t = I18N[lang] || I18N.en;
       document.documentElement.lang = lang;
       document.title = t.docTitle;
@@ -866,7 +938,7 @@
       if (ogTitle) ogTitle.setAttribute('content', t.ogTitle);
       if (ogDesc) ogDesc.setAttribute('content', t.ogDesc);
 
-      localStorage.setItem('gpx_anim_lang', lang);
+      if (saveChoice) localStorage.setItem('gpx_anim_lang', lang);
 
       document.querySelectorAll('.lang-btn').forEach((b) => {
         b.classList.toggle('active', b.dataset.lang === lang);
@@ -882,16 +954,10 @@
     }
 
     document.querySelectorAll('.lang-btn').forEach((btn) => {
-      btn.addEventListener('click', () => applyLanguage(btn.dataset.lang));
+      btn.addEventListener('click', () => applyLanguage(btn.dataset.lang, true));
     });
 
-    const urlLang = new URLSearchParams(window.location.search).get('lang');
-    const browserLangs = (navigator.languages && navigator.languages.length)
-      ? navigator.languages
-      : [navigator.language || navigator.userLanguage || 'en'];
-    const browserIsPolish = browserLangs.some((lang) => String(lang).toLowerCase().startsWith('pl'));
-    const initLang = (urlLang === 'pl' || urlLang === 'en') ? urlLang : (browserIsPolish ? 'pl' : 'en');
-    applyLanguage(initLang);
+    applyLanguage(detectInitialLang(), false);
 
     function attachVideoFallback(videoId, fallbackId) {
       const v = document.getElementById(videoId);
@@ -915,6 +981,7 @@
     }
     attachVideoFallback('vidSingle', 'fbSingle');
     attachVideoFallback('vidMulti', 'fbMulti');
+    attachVideoFallback('vidMultiDay', 'fbMultiDay');
   </script>
 </body>
 </html>
