@@ -579,6 +579,10 @@
           <input id="inShowElev" type="checkbox" checked />
           <span data-i18n="lblElev">Elevation chart</span>
         </label>
+        <label class="field" id="hMaxToggleWrap">
+          <input id="inShowHMax" type="checkbox" checked />
+          <span data-i18n="lblHMax">h max</span>
+        </label>
         <label class="field">
           <input id="inShowLegend" type="checkbox" checked />
           <span data-i18n="lblLegend">Legend</span>
@@ -663,6 +667,8 @@
     const inUseGpxPace = document.getElementById('inUseGpxPace');
     const paceToggleWrap = document.getElementById('paceToggleWrap');
     const inShowElev = document.getElementById('inShowElev');
+    const inShowHMax = document.getElementById('inShowHMax');
+    const hMaxToggleWrap = document.getElementById('hMaxToggleWrap');
     const inShowLegend = document.getElementById('inShowLegend');
     const inShowPoi = document.getElementById('inShowPoi');
     const inShowPoiLabels = document.getElementById('inShowPoiLabels');
@@ -695,6 +701,8 @@
         lblUseGpxPace: 'GPX pace & pauses',
         tipUseGpxPace: 'ON: uses real pace and stops from GPX timestamps. OFF: smooth constant speed.',
         lblElev: 'Elevation chart',
+        lblHMax: 'h max',
+        tipHMax: 'Show highest elevation point (white flag + altitude) on the elevation chart',
         lblLegend: 'Legend',
         lblPois: 'POI markers',
         lblPoiLabels: 'POI labels',
@@ -762,6 +770,8 @@
         lblUseGpxPace: 'Tempo i pauzy z GPX',
         tipUseGpxPace: 'Włączone: realne tempo i postoje z GPX. Wyłączone: płynna, stała prędkość.',
         lblElev: 'Wykres wysokości',
+        lblHMax: 'h max',
+        tipHMax: 'Pokaż na wykresie najwyższą wysokość (biała flaga + wysokość m n.p.m.)',
         lblLegend: 'Legenda',
         lblPois: 'Punkty POI',
         lblPoiLabels: 'Etykiety POI',
@@ -1061,6 +1071,24 @@
       return inMultiDay.checked && getActiveSlots().length >= 2;
     }
 
+    function computeTrackHMax(pts, hasEle) {
+      if (!hasEle || !pts.length) return null;
+      let bestPt = pts[0];
+      let bestRaw = pts[0].ele ?? -Infinity;
+      for (const p of pts) {
+        const val = p.ele ?? -Infinity;
+        if (val > bestRaw) {
+          bestRaw = val;
+          bestPt = p;
+        }
+      }
+      return {
+        km: bestPt.km,
+        rawEle: bestRaw,
+        smoothEle: bestPt.smoothEle ?? bestRaw
+      };
+    }
+
     function buildWatermarkCanvas(badgeH) {
       if (cachedWmCanvas && cachedWmH === badgeH) return cachedWmCanvas;
       const tmp = document.createElement('canvas');
@@ -1165,6 +1193,7 @@
       const t = tr();
       document.title = t.docTitle;
       paceToggleWrap.title = t.tipUseGpxPace;
+      hMaxToggleWrap.title = t.tipHMax;
 
       document.querySelectorAll('.lang-btn').forEach((b) => {
         b.classList.toggle('active', b.dataset.lang === currentLang);
@@ -1330,10 +1359,25 @@
         if (!isNaN(lat) && !isNaN(lon)) importedWpts.push({ name: wName, lat, lon });
       });
 
+      // Zachowaj punkt szczytowy nawet przy redukcji dużych plików
+      let rawMaxIdx = -1;
+      let rawMaxVal = -Infinity;
+      for (let i = 0; i < rawPts.length; i++) {
+        if (rawPts[i].ele !== null && rawPts[i].ele > rawMaxVal) {
+          rawMaxVal = rawPts[i].ele;
+          rawMaxIdx = i;
+        }
+      }
+
       if (rawPts.length > 2500) {
         const step = Math.ceil(rawPts.length / 2500);
         const sampled = [];
-        for (let i = 0; i < rawPts.length - 1; i += step) sampled.push(rawPts[i]);
+        for (let i = 0; i < rawPts.length - 1; i += step) {
+          sampled.push(rawPts[i]);
+          if (rawMaxIdx > i && rawMaxIdx < i + step && rawMaxIdx < rawPts.length - 1) {
+            sampled.push(rawPts[rawMaxIdx]);
+          }
+        }
         sampled.push(rawPts[rawPts.length - 1]);
         rawPts = sampled;
       }
@@ -1384,6 +1428,8 @@
           else if (diff <= -2.5) { refE = p.smoothEle; }
         }
       }
+
+      const hMax = computeTrackHMax(pts, hasEle);
 
       const timedIndices = [];
       for (let i = 0; i < pts.length; i++) {
@@ -1449,6 +1495,7 @@
         hasEle,
         minEle: minE,
         maxEle: maxE,
+        hMax,
         hasRealTime,
         rawStartMs,
         rawEndMs,
@@ -1473,6 +1520,7 @@
         rev[i].relMs = oldDur - oldRelTimes[trk.pts.length - 1 - i];
       }
       trk.pts = rev;
+      trk.hMax = computeTrackHMax(trk.pts, trk.hasEle);
       recomputeGlobalTimeline();
       startAnimation();
     }
@@ -2545,6 +2593,61 @@
       ctx.restore();
     }
 
+    // Biała flaga h max na wykresie wysokości z wartością (m n.p.m.) po prawej stronie
+    function drawHMaxFlag(fx, fy, rawEle, unitSize, py0, W, padR) {
+      const poleH = Math.max(13, Math.round(unitSize * 0.010));
+      const flagW = Math.max(10, Math.round(unitSize * 0.0072));
+      const flagH = Math.max(7, Math.round(unitSize * 0.0052));
+      const fontSize = Math.max(10, Math.round(unitSize * 0.0072));
+      const label = `${Math.round(rawEle)} m`;
+
+      // Upewnij się, że góra flagi nie wyjdzie ponad pas wykresu
+      const topY = Math.max(py0 + 4, fy - poleH);
+
+      ctx.save();
+      // Punkt zakotwiczenia na linii wykresu
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(fx, fy, 2.4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Biały maszt
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(fx, fy);
+      ctx.lineTo(fx, topY);
+      ctx.stroke();
+
+      // Biała flaga powiewająca w prawo
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = 'rgba(11, 19, 17, 0.75)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(fx, topY);
+      ctx.lineTo(fx + flagW, topY + flagH * 0.35);
+      ctx.lineTo(fx, topY + flagH);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Wartość wysokości po prawej stronie flagi (z bezpiecznym odsunięciem od prawej krawędzi)
+      ctx.font = `800 ${fontSize}px Inter, system-ui, sans-serif`;
+      const textW = ctx.measureText(label).width;
+      const textX = Math.min(W - padR - textW - 2, fx + flagW + 5);
+      const textY = topY + flagH * 0.5;
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = 'rgba(11, 19, 17, 0.92)';
+      ctx.strokeText(label, textX, textY);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(label, textX, textY);
+      ctx.restore();
+    }
+
     function drawPin(x, y, unitSize, colorHex, label) {
       const r = label ? unitSize * 0.0085 : unitSize * 0.0065;
       ctx.save();
@@ -2680,14 +2783,12 @@
           ctx.restore();
         }
 
-        // Litera S: dla każdego tracka gdy Trip wielodniowy OFF; tylko dla pierwszego (#0) gdy Trip wielodniowy ON
         if (!multiDay || idx === 0 || st.progress > 0) {
           const startSp = worldToScreen(trk.pts[0].wx, trk.pts[0].wy);
           const startLabel = (!multiDay || idx === 0) ? 'S' : null;
           drawPin(startSp.x, startSp.y, unitSize, col.hex, startLabel);
         }
 
-        // Litera M: na końcu animacji danego tracka (w Tripie wielodniowym na końcu ostatniego etapu)
         if (!trk.isLoop && st.status === 'finished') {
           const endSp = worldToScreen(trk.pts[trk.pts.length - 1].wx, trk.pts[trk.pts.length - 1].wy);
           const endLabel = (!multiDay || idx === states.length - 1) ? 'M' : null;
@@ -2750,7 +2851,7 @@
 
         const padL = W * 0.055;
         const padR = W * 0.025;
-        const padT = elevH * 0.22;
+        const padT = elevH * 0.24;
         const padB = elevH * 0.17;
         const plotW = W - padL - padR;
         const plotH = elevH - padT - padB;
@@ -2779,7 +2880,6 @@
         }
 
         if (multiDay) {
-          // Jedna ciągła linia; po przejechaniu danego etapu pojawia się pionowa linia przerywana + ramka z sumą km na końcu tego śladu
           states.forEach(({ slot, st }, idx) => {
             const trk = slot.track;
             if (!trk.hasEle || st.progress <= 0) return;
@@ -2813,7 +2913,7 @@
             ctx.lineWidth = 2.8;
             ctx.stroke();
 
-            // Po przejechaniu etapu: pionowa linia przerywana + ramka z sumą km na końcu śladu (kolor tego tracka)
+            // Po przejechaniu etapu: pionowa linia przerywana + ramka z sumą km na końcu śladu (w kolorze tego tracka)
             if (st.status === 'finished') {
               const endKm = offsetKm + trk.totalKm;
               const sepX = kmToX(endKm);
@@ -2828,7 +2928,6 @@
               const lx = Math.max(padL, Math.min(W - padR - pillW, sepX - pillW / 2));
               const ly = py0 + 4;
 
-              // Pionowa linia przerywana na końcu etapu (od dołu ramki do osi X)
               ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
               ctx.lineWidth = 1.5;
               ctx.setLineDash([5, 4]);
@@ -2838,7 +2937,6 @@
               ctx.stroke();
               ctx.setLineDash([]);
 
-              // Ramka: tło 65% przezroczystości, obramowanie 100% w kolorze tracka
               ctx.globalAlpha = 0.65;
               ctx.fillStyle = '#0b1311';
               ctx.beginPath();
@@ -2907,6 +3005,36 @@
             ctx.arc(curX, curY, 4.8, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
+          }
+        }
+
+        // Biała flaga h max na wykresie wysokości (dla każdego tracka lub globalna w trybie Trip wielodniowy)
+        if (inShowHMax.checked) {
+          if (multiDay) {
+            let bestState = null;
+            for (const item of states) {
+              const trk = item.slot.track;
+              if (!trk.hasEle || !trk.hMax) continue;
+              if (!bestState || trk.hMax.rawEle > bestState.slot.track.hMax.rawEle) {
+                bestState = item;
+              }
+            }
+            if (bestState && bestState.st.progress > 0 && bestState.st.km >= bestState.slot.track.hMax.km) {
+              const trk = bestState.slot.track;
+              const fx = kmToX(trk.cumStartKm + trk.hMax.km);
+              const fy = eleToY(trk.hMax.smoothEle);
+              drawHMaxFlag(fx, fy, trk.hMax.rawEle, unitSize, py0, W, padR);
+            }
+          } else {
+            for (const { slot, st } of states) {
+              const trk = slot.track;
+              if (!trk.hasEle || !trk.hMax || st.progress <= 0) continue;
+              if (st.km >= trk.hMax.km) {
+                const fx = kmToX(trk.hMax.km);
+                const fy = eleToY(trk.hMax.smoothEle);
+                drawHMaxFlag(fx, fy, trk.hMax.rawEle, unitSize, py0, W, padR);
+              }
+            }
           }
         }
 
