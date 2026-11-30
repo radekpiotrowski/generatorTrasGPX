@@ -129,16 +129,9 @@
       justify-content: center;
       transition: border-color 0.15s ease, background 0.15s ease, opacity 0.15s ease;
     }
-    .slot-card.draggable-slot {
-      cursor: grab;
-    }
-    .slot-card.draggable-slot:active {
-      cursor: grabbing;
-    }
-    .slot-card.dragging {
-      opacity: 0.45;
-      border-color: #f97316;
-    }
+    .slot-card.draggable-slot { cursor: grab; }
+    .slot-card.draggable-slot:active { cursor: grabbing; }
+    .slot-card.dragging { opacity: 0.45; border-color: #f97316; }
     .slot-card.drag-over {
       border-color: #fb923c;
       background: rgba(249, 115, 22, 0.14);
@@ -348,6 +341,7 @@
       border: 1px solid rgba(255, 255, 255, 0.08);
       cursor: pointer;
       white-space: nowrap;
+      transition: opacity 0.15s ease;
     }
     label.field input[type="checkbox"] {
       accent-color: #f97316;
@@ -443,10 +437,7 @@
       display: flex;
       justify-content: center;
     }
-    /* Zapewnia czytelną wysokość ramki startowej na telefonach (np. Samsung S23), dopóki nie wgrano plików */
-    .stage-wrap.empty-stage {
-      min-height: 300px;
-    }
+    .stage-wrap.empty-stage { min-height: 300px; }
     canvas {
       position: relative;
       z-index: 1;
@@ -561,7 +552,7 @@
             <option value="1080x1080" data-i18n="optSq">1:1 (Square)</option>
           </select>
         </label>
-        <label class="field"><span data-i18n="lblTimeSync">Ride timing:</span>
+        <label class="field" id="timeSyncWrap"><span data-i18n="lblTimeSync">Ride timing:</span>
           <select id="inTimeSync">
             <option value="clock" selected data-i18n="optClock">By clock (GPX start/end)</option>
             <option value="relative" data-i18n="optRel">Simultaneous start (00:00)</option>
@@ -573,12 +564,16 @@
       </div>
     </div>
 
-    <!-- Wiersz 2 ustawień: wszystkie checkboxy w jednym wierszu na desktopie -->
+    <!-- Wiersz 2 ustawień: wszystkie checkboxy widoczności w jednym wierszu na desktopie -->
     <div class="row">
       <div class="inputs">
         <label class="field">
           <input id="inMultiDay" type="checkbox" />
           <span data-i18n="lblMultiDay">Multi-day trip</span>
+        </label>
+        <label class="field" id="paceToggleWrap">
+          <input id="inUseGpxPace" type="checkbox" checked />
+          <span data-i18n="lblUseGpxPace">GPX pace &amp; pauses</span>
         </label>
         <label class="field">
           <input id="inShowElev" type="checkbox" checked />
@@ -662,8 +657,11 @@
     const inMapStyle = document.getElementById('inMapStyle');
     const inAspect = document.getElementById('inAspect');
     const inTimeSync = document.getElementById('inTimeSync');
+    const timeSyncWrap = document.getElementById('timeSyncWrap');
     const inDuration = document.getElementById('inDuration');
     const inMultiDay = document.getElementById('inMultiDay');
+    const inUseGpxPace = document.getElementById('inUseGpxPace');
+    const paceToggleWrap = document.getElementById('paceToggleWrap');
     const inShowElev = document.getElementById('inShowElev');
     const inShowLegend = document.getElementById('inShowLegend');
     const inShowPoi = document.getElementById('inShowPoi');
@@ -694,6 +692,8 @@
         optRel: 'Simultaneous start (00:00)',
         lblDur: 'Duration (s):',
         lblMultiDay: 'Multi-day trip',
+        lblUseGpxPace: 'GPX pace & pauses',
+        tipUseGpxPace: 'ON: uses real pace and stops from GPX timestamps. OFF: smooth constant speed.',
         lblElev: 'Elevation chart',
         lblLegend: 'Legend',
         lblPois: 'POI markers',
@@ -759,6 +759,8 @@
         optRel: 'Wspólny start (00:00)',
         lblDur: 'Czas (s):',
         lblMultiDay: 'Trip wielodniowy',
+        lblUseGpxPace: 'Tempo i pauzy z GPX',
+        tipUseGpxPace: 'Włączone: realne tempo i postoje z GPX. Wyłączone: płynna, stała prędkość.',
         lblElev: 'Wykres wysokości',
         lblLegend: 'Legenda',
         lblPois: 'Punkty POI',
@@ -1042,7 +1044,6 @@
     let pausedElapsed = 0;
     let lastElapsed = 0;
 
-    // Cache dla bufora znaku wodnego GPX Alive
     let cachedWmCanvas = null;
     let cachedWmH = 0;
 
@@ -1140,7 +1141,6 @@
       const pad = Math.max(12, Math.round(unitSize * 0.012));
 
       const wmX = pad;
-      // W 9:16 trzymaj znak min. ~22% od dołu ekranu (powyżej UI Instagrama i Facebooka)
       const bottomLimit = isPortrait
         ? Math.min(mapY + mapH - pad, H - Math.round(H * 0.22))
         : (mapY + mapH - pad);
@@ -1164,6 +1164,7 @@
       document.documentElement.lang = currentLang;
       const t = tr();
       document.title = t.docTitle;
+      paceToggleWrap.title = t.tipUseGpxPace;
 
       document.querySelectorAll('.lang-btn').forEach((b) => {
         b.classList.toggle('active', b.dataset.lang === currentLang);
@@ -1525,13 +1526,17 @@
 
     function recomputeGlobalTimeline() {
       const active = getActiveSlots();
-      if (active.length === 0) return;
+      if (active.length === 0) {
+        timeSyncWrap.style.opacity = '1';
+        return;
+      }
 
       if (inMultiDay.checked && active.length < 2) {
         inMultiDay.checked = false;
       }
 
       const multiDay = isMultiDayActive();
+      timeSyncWrap.style.opacity = multiDay ? '0.45' : '1';
       globalHasElevation = active.some((s) => s.track.hasEle);
 
       if (globalHasElevation) {
@@ -1542,7 +1547,6 @@
       }
 
       if (multiDay) {
-        // Tryb sekwencyjny: #1 -> #2 -> #3... i suma km
         useClockLabels = 'multiDay';
         let accMs = 0;
         let accKm = 0;
@@ -1639,7 +1643,6 @@
       const [movedOldIdx] = oldMap.splice(fromIdx, 1);
       oldMap.splice(toIdx, 0, movedOldIdx);
 
-      // Zachowaj powiązanie auto-importowanych POI z przeniesionymi slotami
       pois.forEach((p) => {
         if (p.sourceSlot !== null) {
           const newIdx = oldMap.indexOf(p.sourceSlot);
@@ -1991,6 +1994,7 @@
         setPickMode(null);
         isPaused = false;
         inMultiDay.checked = false;
+        timeSyncWrap.style.opacity = '1';
         updatePauseBtnUI();
         dropZone.classList.add('empty-stage');
         dropOverlay.classList.remove('hidden');
@@ -2019,7 +2023,6 @@
       startAnimation();
     }
 
-    // Obsługa pojedynczych .gpx, wielu .gpx naraz oraz paczek .zip z plikami .gpx
     async function loadFilesIntoSlots(fileList, specificSlotIdx = null) {
       const rawFiles = [...fileList].filter(Boolean);
       const gpxPayloads = [];
@@ -2116,7 +2119,7 @@
         topHudH = headerH + rows * rowH + 18;
       }
 
-      const elevH = showElev ? Math.round(H * 0.20) : 0;
+      const elevH = showElev ? Math.round(H * 0.21) : 0;
       const mapY = topHudH;
       const mapW = W;
       const mapH = Math.max(100, H - topHudH - elevH);
@@ -2298,6 +2301,7 @@
     }
     function lerp(a, b, t) { return a + (b - a) * t; }
 
+    // Oblicza pozycję na tracku: ON = realne tempo i pauzy z GPX, OFF = płynna stała prędkość
     function getTrackStateAtSimTime(trk, currentSimMs) {
       const pts = trk.pts;
       if (currentSimMs <= trk.simStartMs) {
@@ -2325,24 +2329,48 @@
       }
 
       const relTarget = currentSimMs - trk.simStartMs;
-      let lo = 0, hi = pts.length - 1;
-      while (lo < hi - 1) {
-        const mid = (lo + hi) >> 1;
-        if (pts[mid].relMs <= relTarget) lo = mid;
-        else hi = mid;
+      const progress = relTarget / trk.durationMs;
+
+      if (inUseGpxPace.checked) {
+        let lo = 0, hi = pts.length - 1;
+        while (lo < hi - 1) {
+          const mid = (lo + hi) >> 1;
+          if (pts[mid].relMs <= relTarget) lo = mid;
+          else hi = mid;
+        }
+        const a = pts[lo], b = pts[hi];
+        const span = (b.relMs - a.relMs) || 1;
+        const f = (relTarget - a.relMs) / span;
+        return {
+          status: 'riding',
+          progress,
+          wx: a.wx + (b.wx - a.wx) * f,
+          wy: a.wy + (b.wy - a.wy) * f,
+          ele: (a.smoothEle ?? 0) + ((b.smoothEle ?? 0) - (a.smoothEle ?? 0)) * f,
+          km: a.km + (b.km - a.km) * f,
+          idx: hi
+        };
+      } else {
+        const targetKm = progress * trk.totalKm;
+        let lo = 0, hi = pts.length - 1;
+        while (lo < hi - 1) {
+          const mid = (lo + hi) >> 1;
+          if (pts[mid].km <= targetKm) lo = mid;
+          else hi = mid;
+        }
+        const a = pts[lo], b = pts[hi];
+        const span = (b.km - a.km) || 1;
+        const f = (targetKm - a.km) / span;
+        return {
+          status: 'riding',
+          progress,
+          wx: a.wx + (b.wx - a.wx) * f,
+          wy: a.wy + (b.wy - a.wy) * f,
+          ele: (a.smoothEle ?? 0) + ((b.smoothEle ?? 0) - (a.smoothEle ?? 0)) * f,
+          km: targetKm,
+          idx: hi
+        };
       }
-      const a = pts[lo], b = pts[hi];
-      const span = (b.relMs - a.relMs) || 1;
-      const f = (relTarget - a.relMs) / span;
-      return {
-        status: 'riding',
-        progress: relTarget / trk.durationMs,
-        wx: a.wx + (b.wx - a.wx) * f,
-        wy: a.wy + (b.wy - a.wy) * f,
-        ele: (a.smoothEle ?? 0) + ((b.smoothEle ?? 0) - (a.smoothEle ?? 0)) * f,
-        km: a.km + (b.km - a.km) * f,
-        idx: hi
-      };
     }
 
     function getCameraAtTime(globalT) {
@@ -2519,7 +2547,7 @@
     }
 
     function drawPin(x, y, unitSize, colorHex, label) {
-      const r = unitSize * 0.0068;
+      const r = label ? unitSize * 0.0085 : unitSize * 0.0065;
       ctx.save();
       ctx.shadowColor = 'rgba(0,0,0,0.45)';
       ctx.shadowBlur = 6;
@@ -2533,7 +2561,7 @@
       ctx.stroke();
       if (label) {
         ctx.fillStyle = '#ffffff';
-        ctx.font = `800 ${Math.round(r * 1.1)}px Inter, system-ui, sans-serif`;
+        ctx.font = `800 ${Math.round(r * 1.15)}px Inter, system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(label, x, y + 0.5);
@@ -2617,13 +2645,12 @@
         st: getTrackStateAtSimTime(slot.track, currentSimMs)
       }));
 
-      // W trybie Trip wielodniowy znajdź indeks aktualnie aktywnego etapu
       let activeDayIdx = states.findIndex((s) => s.st.status === 'riding');
       if (multiDay && activeDayIdx === -1) {
         activeDayIdx = states[states.length - 1].st.status === 'finished' ? states.length - 1 : 0;
       }
 
-      // 2. Ślady na mapie
+      // 2. Ślady + litery S (start) i M (meta)
       states.forEach(({ slot, st }, idx) => {
         const trk = slot.track;
         const col = slot.color;
@@ -2654,15 +2681,18 @@
           ctx.restore();
         }
 
-        // Start pin: w trybie wielodniowym pokazuj dopiero od momentu startu tego etapu
+        // Litera S: dla każdego tracka gdy Trip wielodniowy OFF; tylko dla pierwszego (#0) gdy Trip wielodniowy ON
         if (!multiDay || idx === 0 || st.progress > 0) {
           const startSp = worldToScreen(trk.pts[0].wx, trk.pts[0].wy);
-          drawPin(startSp.x, startSp.y, unitSize, col.hex, null);
+          const startLabel = (!multiDay || idx === 0) ? 'S' : null;
+          drawPin(startSp.x, startSp.y, unitSize, col.hex, startLabel);
         }
 
+        // Litera M: na końcu animacji danego tracka (w Tripie wielodniowym na końcu ostatniego etapu)
         if (!trk.isLoop && st.status === 'finished') {
           const endSp = worldToScreen(trk.pts[trk.pts.length - 1].wx, trk.pts[trk.pts.length - 1].wy);
-          drawPin(endSp.x, endSp.y, unitSize, col.hex, multiDay && idx < states.length - 1 ? null : 'M');
+          const endLabel = (!multiDay || idx === states.length - 1) ? 'M' : null;
+          drawPin(endSp.x, endSp.y, unitSize, col.hex, endLabel);
         }
       });
 
@@ -2694,7 +2724,7 @@
         drawFloatingPill(dotSp.x, dotSp.y, unitSize * 0.014, unitSize, mapY, mapW, mapH, slot.color.hex, slot.track.name, false);
       });
 
-      // Atrybucja mapy (prawy dolny róg)
+      // Atrybucja mapy
       ctx.save();
       ctx.font = `600 ${Math.round(unitSize * 0.0075)}px Inter, system-ui, sans-serif`;
       const attrW = ctx.measureText(provider.attr).width + 14;
@@ -2721,8 +2751,8 @@
 
         const padL = W * 0.055;
         const padR = W * 0.025;
-        const padT = elevH * 0.16;
-        const padB = elevH * 0.18;
+        const padT = elevH * 0.22; // wyższy margines górny na ramki km dni i etykiety POI bez zasłaniania profilu
+        const padB = elevH * 0.17;
         const plotW = W - padL - padR;
         const plotH = elevH - padT - padB;
         const plotY0 = py0 + padT;
@@ -2750,73 +2780,94 @@
         }
 
         if (multiDay) {
-          // Jedna ciągła linia złożona z kolejnych etapów (suma km, kolory przypisane do każdego tracka)
-          let prevEndEle = null;
+          // Jedna ciągła linia z podziałem dni pionową linią przerywaną + ramka z sumą km od początku
           states.forEach(({ slot, st }, idx) => {
             const trk = slot.track;
-            if (!trk.hasEle) return;
+            if (!trk.hasEle || st.progress <= 0) return;
             const offsetKm = trk.cumStartKm;
+            const col = slot.color;
+            const curX = kmToX(offsetKm + st.km);
+            const curY = eleToY(st.ele);
 
-            if (st.progress > 0) {
-              const col = slot.color;
-              const curX = kmToX(offsetKm + st.km);
-              const curY = eleToY(st.ele);
+            const grad = ctx.createLinearGradient(0, plotY0, 0, plotY1);
+            grad.addColorStop(0, `${col.hex}42`);
+            grad.addColorStop(1, `${col.hex}08`);
 
-              const grad = ctx.createLinearGradient(0, plotY0, 0, plotY1);
-              grad.addColorStop(0, `${col.hex}42`);
-              grad.addColorStop(1, `${col.hex}08`);
+            ctx.beginPath();
+            ctx.moveTo(kmToX(offsetKm), plotY1);
+            for (let i = 0; i < st.idx; i++) {
+              ctx.lineTo(kmToX(offsetKm + trk.pts[i].km), eleToY(trk.pts[i].smoothEle));
+            }
+            ctx.lineTo(curX, curY);
+            ctx.lineTo(curX, plotY1);
+            ctx.closePath();
+            ctx.fillStyle = grad;
+            ctx.fill();
 
+            ctx.beginPath();
+            ctx.moveTo(kmToX(offsetKm), eleToY(trk.pts[0].smoothEle));
+            for (let i = 1; i < st.idx; i++) {
+              ctx.lineTo(kmToX(offsetKm + trk.pts[i].km), eleToY(trk.pts[i].smoothEle));
+            }
+            ctx.lineTo(curX, curY);
+            ctx.strokeStyle = col.hex;
+            ctx.lineWidth = 2.8;
+            ctx.stroke();
+
+            // Oddzielenie każdego kolejnego dnia pionową linią przerywaną + ramka z sumą km (ponad profilem!)
+            if (idx > 0) {
+              const sepX = kmToX(offsetKm);
+              const kmFontSize = Math.max(10, Math.round(unitSize * 0.0068));
+              const kmLabel = `${offsetKm >= 100 ? Math.round(offsetKm) : offsetKm.toFixed(1)} km`;
+
+              ctx.save();
+              ctx.font = `700 ${kmFontSize}px Inter, system-ui, sans-serif`;
+              const padX = 6;
+              const pillH = kmFontSize + 7;
+              const pillW = ctx.measureText(kmLabel).width + padX * 2;
+              const lx = Math.max(padL, Math.min(W - padR - pillW, sepX - pillW / 2));
+              const ly = py0 + 4;
+
+              // Pionowa linia przerywana od dołu ramki aż do osi X
+              ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+              ctx.lineWidth = 1.5;
+              ctx.setLineDash([5, 4]);
               ctx.beginPath();
-              ctx.moveTo(kmToX(offsetKm), plotY1);
-              for (let i = 0; i < st.idx; i++) {
-                ctx.lineTo(kmToX(offsetKm + trk.pts[i].km), eleToY(trk.pts[i].smoothEle));
-              }
-              ctx.lineTo(curX, curY);
-              ctx.lineTo(curX, plotY1);
-              ctx.closePath();
-              ctx.fillStyle = grad;
+              ctx.moveTo(sepX, ly + pillH);
+              ctx.lineTo(sepX, plotY1);
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              // Ramka z przebiegiem km: tło 65% przezroczystości, obramowanie 100% w kolorze tracka
+              ctx.globalAlpha = 0.65;
+              ctx.fillStyle = '#0b1311';
+              ctx.beginPath();
+              ctx.roundRect(lx, ly, pillW, pillH, 5);
               ctx.fill();
 
-              ctx.beginPath();
-              ctx.moveTo(kmToX(offsetKm), eleToY(trk.pts[0].smoothEle));
-              for (let i = 1; i < st.idx; i++) {
-                ctx.lineTo(kmToX(offsetKm + trk.pts[i].km), eleToY(trk.pts[i].smoothEle));
-              }
-              ctx.lineTo(curX, curY);
+              ctx.globalAlpha = 1.0;
               ctx.strokeStyle = col.hex;
-              ctx.lineWidth = 2.8;
+              ctx.lineWidth = 1.8;
               ctx.stroke();
 
-              // Jeśli wysokość n.p.m. końcowa poprzedniego pliku różni się od początkowej kolejnego -> pionowa przerywana linia
-              if (idx > 0 && prevEndEle !== null && Math.abs(trk.pts[0].smoothEle - prevEndEle) > 2) {
-                const sepX = kmToX(offsetKm);
-                ctx.save();
-                ctx.strokeStyle = 'rgba(255, 255, 255, 0.58)';
-                ctx.lineWidth = 1.6;
-                ctx.setLineDash([5, 4]);
-                ctx.beginPath();
-                ctx.moveTo(sepX, plotY0);
-                ctx.lineTo(sepX, plotY1);
-                ctx.stroke();
-                ctx.restore();
-              }
-
-              // Kropka tylko na aktualnie rysowanym etapie
-              if (idx === activeDayIdx) {
-                ctx.fillStyle = col.hex;
-                ctx.strokeStyle = '#ffffff';
-                ctx.lineWidth = 2.2;
-                ctx.beginPath();
-                ctx.arc(curX, curY, 5.2, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.stroke();
-              }
+              ctx.fillStyle = '#ffffff';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(kmLabel, lx + pillW / 2, ly + pillH / 2 + 0.5);
+              ctx.restore();
             }
 
-            prevEndEle = trk.pts[trk.pts.length - 1].smoothEle;
+            if (idx === activeDayIdx) {
+              ctx.fillStyle = col.hex;
+              ctx.strokeStyle = '#ffffff';
+              ctx.lineWidth = 2.2;
+              ctx.beginPath();
+              ctx.arc(curX, curY, 5.2, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
           });
         } else {
-          // Tryb równoległy: osobne profile na wspólnej osi (najdłuższy track = skala X)
           for (const { slot, st } of states) {
             const trk = slot.track;
             if (!trk.hasEle || st.progress <= 0) continue;
@@ -2859,7 +2910,6 @@
           }
         }
 
-        // POI na wykresie wysokości
         if (showPois && inShowPoiOnElev.checked && pois.length > 0) {
           const elevDotR = 4.5 * Math.min(1.6, Math.max(0.7, poiScale));
           for (const poi of pois) {
@@ -2915,7 +2965,7 @@
         ctx.restore();
       }
 
-      // 6. Znak wodny GPX Alive (65% przezroczystości, lewy dolny róg mapy; w 9:16 powyżej przycisków social media)
+      // 6. Znak wodny GPX Alive (65% przezroczystości)
       drawWatermark(W, H, unitSize, isPortrait, mapY, mapH);
 
       // 7. Legenda
@@ -3169,6 +3219,12 @@
       }
       if (active.length) {
         recomputeGlobalTimeline();
+        startAnimation();
+      }
+    });
+
+    inUseGpxPace.addEventListener('change', () => {
+      if (getActiveSlots().length && !isPaused) {
         startAnimation();
       }
     });
