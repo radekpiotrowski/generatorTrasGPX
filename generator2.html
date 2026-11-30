@@ -530,7 +530,6 @@
       </div>
     </div>
 
-    <!-- Wiersz 1 ustawień: mapa, format, czas -->
     <div class="row">
       <div class="inputs">
         <label class="field"><span data-i18n="lblMap">Map:</span>
@@ -564,7 +563,6 @@
       </div>
     </div>
 
-    <!-- Wiersz 2 ustawień: wszystkie checkboxy widoczności w jednym wierszu na desktopie -->
     <div class="row">
       <div class="inputs">
         <label class="field">
@@ -1359,7 +1357,6 @@
         if (!isNaN(lat) && !isNaN(lon)) importedWpts.push({ name: wName, lat, lon });
       });
 
-      // Zachowaj punkt szczytowy nawet przy redukcji dużych plików
       let rawMaxIdx = -1;
       let rawMaxVal = -Infinity;
       for (let i = 0; i < rawPts.length; i++) {
@@ -2593,7 +2590,6 @@
       ctx.restore();
     }
 
-    // Biała flaga h max na wykresie wysokości z wartością (m n.p.m.) po prawej stronie
     function drawHMaxFlag(fx, fy, rawEle, unitSize, py0, W, padR) {
       const poleH = Math.max(13, Math.round(unitSize * 0.010));
       const flagW = Math.max(10, Math.round(unitSize * 0.0072));
@@ -2601,17 +2597,14 @@
       const fontSize = Math.max(10, Math.round(unitSize * 0.0072));
       const label = `${Math.round(rawEle)} m`;
 
-      // Upewnij się, że góra flagi nie wyjdzie ponad pas wykresu
       const topY = Math.max(py0 + 4, fy - poleH);
 
       ctx.save();
-      // Punkt zakotwiczenia na linii wykresu
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.arc(fx, fy, 2.4, 0, Math.PI * 2);
       ctx.fill();
 
-      // Biały maszt
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 1.8;
       ctx.lineCap = 'round';
@@ -2620,7 +2613,6 @@
       ctx.lineTo(fx, topY);
       ctx.stroke();
 
-      // Biała flaga powiewająca w prawo
       ctx.fillStyle = '#ffffff';
       ctx.strokeStyle = 'rgba(11, 19, 17, 0.75)';
       ctx.lineWidth = 1;
@@ -2632,7 +2624,6 @@
       ctx.fill();
       ctx.stroke();
 
-      // Wartość wysokości po prawej stronie flagi (z bezpiecznym odsunięciem od prawej krawędzi)
       ctx.font = `800 ${fontSize}px Inter, system-ui, sans-serif`;
       const textW = ctx.measureText(label).width;
       const textX = Math.min(W - padR - textW - 2, fx + flagW + 5);
@@ -2851,10 +2842,10 @@
 
         const padL = W * 0.055;
         const padR = W * 0.025;
-        const padT = elevH * 0.24;
-        const padB = elevH * 0.17;
+        const padT = Math.max(48, elevH * 0.27);
+        const padB = elevH * 0.16;
         const plotW = W - padL - padR;
-        const plotH = elevH - padT - padB;
+        const plotH = Math.max(40, elevH - padT - padB);
         const plotY0 = py0 + padT;
         const plotY1 = py0 + padT + plotH;
 
@@ -2880,6 +2871,14 @@
         }
 
         if (multiDay) {
+          const finishedBadges = [];
+          const laneRight = [];
+          const pillGap = 5;
+          const kmFontSize = Math.max(10, Math.round(unitSize * 0.0066));
+          const padX = 6;
+          const pillH = kmFontSize + 6;
+          const laneStepY = pillH + 3;
+
           states.forEach(({ slot, st }, idx) => {
             const trk = slot.track;
             if (!trk.hasEle || st.progress <= 0) return;
@@ -2913,46 +2912,24 @@
             ctx.lineWidth = 2.8;
             ctx.stroke();
 
-            // Po przejechaniu etapu: pionowa linia przerywana + ramka z sumą km na końcu śladu (w kolorze tego tracka)
+            // Zbieramy etykiety na końcu przejechanych etapów ze sprawdzaniem kolizji (góra / poniżej / powrót na górę)
             if (st.status === 'finished') {
               const endKm = offsetKm + trk.totalKm;
               const sepX = kmToX(endKm);
-              const kmFontSize = Math.max(10, Math.round(unitSize * 0.0068));
               const kmLabel = `${endKm >= 100 ? Math.round(endKm) : endKm.toFixed(1)} km`;
 
-              ctx.save();
               ctx.font = `700 ${kmFontSize}px Inter, system-ui, sans-serif`;
-              const padX = 6;
-              const pillH = kmFontSize + 7;
               const pillW = ctx.measureText(kmLabel).width + padX * 2;
               const lx = Math.max(padL, Math.min(W - padR - pillW, sepX - pillW / 2));
-              const ly = py0 + 4;
 
-              ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-              ctx.lineWidth = 1.5;
-              ctx.setLineDash([5, 4]);
-              ctx.beginPath();
-              ctx.moveTo(sepX, ly + pillH);
-              ctx.lineTo(sepX, plotY1);
-              ctx.stroke();
-              ctx.setLineDash([]);
+              let lane = 0;
+              while (lane < laneRight.length && lx < laneRight[lane] + pillGap) {
+                lane++;
+              }
+              laneRight[lane] = lx + pillW;
+              const ly = py0 + 3 + lane * laneStepY;
 
-              ctx.globalAlpha = 0.65;
-              ctx.fillStyle = '#0b1311';
-              ctx.beginPath();
-              ctx.roundRect(lx, ly, pillW, pillH, 5);
-              ctx.fill();
-
-              ctx.globalAlpha = 1.0;
-              ctx.strokeStyle = col.hex;
-              ctx.lineWidth = 1.8;
-              ctx.stroke();
-
-              ctx.fillStyle = '#ffffff';
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillText(kmLabel, lx + pillW / 2, ly + pillH / 2 + 0.5);
-              ctx.restore();
+              finishedBadges.push({ sepX, lx, ly, pillW, pillH, kmLabel, colorHex: col.hex });
             }
 
             if (idx === activeDayIdx) {
@@ -2965,6 +2942,40 @@
               ctx.stroke();
             }
           });
+
+          // Najpierw rysujemy wszystkie pionowe linie przerywane, a potem ramki na wierzchu
+          for (const b of finishedBadges) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([5, 4]);
+            ctx.beginPath();
+            ctx.moveTo(b.sepX, b.ly + b.pillH);
+            ctx.lineTo(b.sepX, plotY1);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          for (const b of finishedBadges) {
+            ctx.save();
+            ctx.font = `700 ${kmFontSize}px Inter, system-ui, sans-serif`;
+            ctx.globalAlpha = 0.65;
+            ctx.fillStyle = '#0b1311';
+            ctx.beginPath();
+            ctx.roundRect(b.lx, b.ly, b.pillW, b.pillH, 5);
+            ctx.fill();
+
+            ctx.globalAlpha = 1.0;
+            ctx.strokeStyle = b.colorHex;
+            ctx.lineWidth = 1.8;
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(b.kmLabel, b.lx + b.pillW / 2, b.ly + b.pillH / 2 + 0.5);
+            ctx.restore();
+          }
         } else {
           for (const { slot, st } of states) {
             const trk = slot.track;
@@ -3008,7 +3019,7 @@
           }
         }
 
-        // Biała flaga h max na wykresie wysokości (dla każdego tracka lub globalna w trybie Trip wielodniowy)
+        // Biała flaga h max na wykresie wysokości
         if (inShowHMax.checked) {
           if (multiDay) {
             let bestState = null;
