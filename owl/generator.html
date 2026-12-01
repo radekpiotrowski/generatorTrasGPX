@@ -99,8 +99,8 @@
       margin-top: 2px;
       display: flex;
       align-items: center;
-      justify-content: space-between;
-      gap: 8px;
+      justify-content: flex-start;
+      gap: 10px;
       flex-wrap: wrap;
     }
     .section-hint {
@@ -550,7 +550,7 @@
           </select>
         </label>
         <label class="field"><span data-i18n="lblDur">Duration (s):</span>
-          <input id="inDuration" type="number" min="1" max="300" step="1" value="9" />
+          <input id="inDuration" type="number" min="1" max="300" step="1" value="15" />
         </label>
       </div>
     </div>
@@ -571,7 +571,7 @@
         </label>
         <label class="field" id="hMaxToggleWrap">
           <input id="inShowHMax" type="checkbox" checked />
-          <span data-i18n="lblHMax">h max</span>
+          <span data-i18n="lblHMax">Max elevation on chart</span>
         </label>
         <label class="field">
           <input id="inShowLegend" type="checkbox" checked />
@@ -619,7 +619,7 @@
     <div class="drop-overlay" id="dropOverlay">
       <div class="drop-box">
         <h2 data-i18n="dropTitle">Add GPX (you can add more than one or .zip)</h2>
-        <p data-i18n-html="dropSub">Click or drag &amp; drop one or multiple <b>.gpx</b> files or a <b>.zip</b> archive here.<br>You can also add custom <b>POI</b> markers by clicking on the map or entering coordinates.</p>
+        <p data-i18n-html="dropSub">Click or drag &amp; drop one or multiple <b>.gpx</b> files or a <b>.zip</b> archive here.<br>You can also add custom <b>POI</b> markers by clicking on the map.</p>
       </div>
     </div>
   </div>
@@ -697,7 +697,7 @@
         lblUseGpxPace: 'GPX pace & pauses',
         tipUseGpxPace: 'ON: uses real pace and stops from GPX timestamps. OFF: smooth constant speed.',
         lblElev: 'Elevation chart',
-        lblHMax: 'h max',
+        lblHMax: 'Max elevation on chart',
         tipHMax: 'Show highest elevation point (white flag + altitude) on the elevation chart',
         lblLegend: 'Legend',
         lblPois: 'POI markers',
@@ -708,7 +708,7 @@
         secTracksHint: 'Drag ⋮⋮ cards to reorder tracks',
         secPois: 'POI Markers',
         dropTitle: 'Add GPX (you can add more than one or .zip)',
-        dropSub: 'Click or drag &amp; drop one or multiple <b>.gpx</b> files or a <b>.zip</b> archive here.<br>You can also add custom <b>POI</b> markers by clicking on the map or entering coordinates.',
+        dropSub: 'Click or drag &amp; drop one or multiple <b>.gpx</b> files or a <b>.zip</b> archive here.<br>You can also add custom <b>POI</b> markers by clicking on the map.',
         statusInit: 'Step 1: Add GPX file(s) or a .zip archive below.',
         statusLoaded: (n, poiTxt, maxKm, md) => `Loaded ${n} track(s)${poiTxt} • ${md ? 'Total distance' : 'Longest'}: ${maxKm} km - click "Generate video".`,
         statusPickAdd: 'Add POI mode: click anywhere on the map (press Esc or click "📍 Add POI by clicking map" to finish).',
@@ -717,7 +717,6 @@
         slotAddFirst: 'Add GPX (you can add more than one or .zip)',
         slotAddN: (n) => `Add GPX #${n} (or .zip)`,
         slotAddNext: 'Add another GPX',
-        poiAddBtn: 'Add POI (or enter lat, lon)',
         poiIcons: { diamond: '◆ Diamond', pin: '📍 Pin', flag: '⚑ Flag', target: '⌖ Target', dot: '● Dot' },
         hudHour: 'Time',
         hudElapsed: 'Elapsed',
@@ -763,7 +762,7 @@
         lblUseGpxPace: 'Tempo i pauzy z GPX',
         tipUseGpxPace: 'Włączone: realne tempo i postoje z GPX. Wyłączone: płynna, stała prędkość.',
         lblElev: 'Wykres wysokości',
-        lblHMax: 'h max',
+        lblHMax: 'Max wysokość na wykresie',
         tipHMax: 'Pokaż na wykresie najwyższą wysokość (biała flaga + wysokość m n.p.m.)',
         lblLegend: 'Legenda',
         lblPois: 'Punkty POI',
@@ -774,7 +773,7 @@
         secTracksHint: 'Przeciągnij karty ⋮⋮, aby zmienić kolejność',
         secPois: 'Punkty POI',
         dropTitle: 'Dodaj GPX, możesz dodać więcej niż jeden lub zip',
-        dropSub: 'Kliknij lub przeciągnij tutaj jeden albo wiele plików <b>.gpx</b> lub paczkę <b>.zip</b>.<br>Możesz też dodawać własne punkty <b>POI</b> klikając w mapę lub wpisując współrzędne.',
+        dropSub: 'Kliknij lub przeciągnij tutaj jeden albo wiele plików <b>.gpx</b> lub paczkę <b>.zip</b>.<br>Możesz też dodawać własne punkty <b>POI</b> klikając na mapie.',
         statusInit: 'Krok 1: Dodaj plik(i) .gpx lub archiwum .zip poniżej.',
         statusLoaded: (n, poiTxt, maxKm, md) => `Załadowano ${n} tras${poiTxt} • ${md ? 'Suma trasy' : 'Najdłuższa'}: ${maxKm} km - kliknij „Generuj video”.`,
         statusPickAdd: 'Tryb dodawania POI: kliknij wybrane miejsce na mapie (Esc lub kliknij „📍 Dodaj POI klikając na mapie”, aby zakończyć).',
@@ -783,7 +782,6 @@
         slotAddFirst: 'Dodaj GPX, możesz dodać więcej niż jeden lub zip',
         slotAddN: (n) => `Dodaj GPX #${n} (lub zip)`,
         slotAddNext: 'Dodaj kolejny GPX',
-        poiAddBtn: 'Dodaj POI (lub wpisz lat, lon)',
         poiIcons: { diamond: '◆ Romb', pin: '📍 Pinezka', flag: '⚑ Flaga', target: '⌖ Cel', dot: '● Kropka' },
         hudHour: 'Godzina',
         hudElapsed: 'Czas',
@@ -1071,7 +1069,7 @@
 
     function getDurationMs() {
       const sec = parseFloat(inDuration.value);
-      return Math.max(1, isNaN(sec) ? 9 : sec) * 1000;
+      return Math.max(1, isNaN(sec) ? 15 : sec) * 1000;
     }
 
     function isOsmBlockedTile(img) {
@@ -1884,16 +1882,6 @@
         setPickMode(mapPickMode === 'add' ? null : 'add');
       });
       poisGrid.appendChild(addPoiMapBtn);
-
-      const addPoiBtn = document.createElement('button');
-      addPoiBtn.type = 'button';
-      addPoiBtn.className = 'add-slot-btn poi-add';
-      addPoiBtn.innerHTML = `<span>${t.poiAddBtn}</span>`;
-      addPoiBtn.addEventListener('click', () => {
-        const [lon, lat] = worldToLonLat(overviewCam.wx, overviewCam.wy);
-        addPoiItem({ name: `POI #${pois.length + 1}`, lat, lon });
-      });
-      poisGrid.appendChild(addPoiBtn);
     }
 
     function onTracksChanged() {
@@ -2689,6 +2677,7 @@
       });
       states.forEach(({ slot, st }, idx) => {
         if (multiDay && idx !== activeDayIdx) return;
+        if (multiDay && idx === states.length - 1 && st.status === 'finished') return;
         const dotSp = worldToScreen(st.wx, st.wy);
         drawFloatingPill(dotSp.x, dotSp.y, unitSize * 0.014, unitSize, mapY, mapW, mapH, slot.color.hex, slot.track.name, false);
       });
@@ -2748,7 +2737,7 @@
           ctx.fillText(`${v}m`, padL - 8, gy);
         }
 
-        // Wylicz metryki flagi h max z wyprzedzeniem (ma wyższy priorytet niż ramki km!)
+        // Wylicz metryki flagi Max wysokość z wyprzedzeniem (ma wyższy priorytet niż ramki km!)
         const hMaxList = [];
         if (inShowHMax.checked) {
           if (multiDay) {
@@ -2816,7 +2805,7 @@
             ctx.lineWidth = 2.8;
             ctx.stroke();
 
-            // Zbieramy etykiety na końcu etapów, sprawdzając kolizję z poprzednimi etykietami ORAZ z flagą h max
+            // Zbieramy etykiety na końcu etapów, sprawdzając kolizję z poprzednimi etykietami ORAZ z flagą Max wysokość
             if (st.status === 'finished') {
               const endKm = offsetKm + trk.totalKm;
               const sepX = kmToX(endKm);
@@ -2943,7 +2932,7 @@
           }
         }
 
-        // Biała flaga h max na wierzchu wykresu
+        // Biała flaga Max wysokość na wierzchu wykresu
         for (const m of hMaxList) {
           drawHMaxFlagFromMetrics(m);
         }
@@ -2959,14 +2948,16 @@
               const py = eleToY(m.ele);
 
               ctx.save();
-              ctx.strokeStyle = `${poi.color.hex}88`;
-              ctx.lineWidth = 1.4;
-              ctx.setLineDash([3, 3]);
-              ctx.beginPath();
-              ctx.moveTo(px, plotY0);
-              ctx.lineTo(px, py);
-              ctx.stroke();
-              ctx.setLineDash([]);
+              if (showPoiLabels) {
+                ctx.strokeStyle = `${poi.color.hex}88`;
+                ctx.lineWidth = 1.4;
+                ctx.setLineDash([3, 3]);
+                ctx.beginPath();
+                ctx.moveTo(px, plotY0);
+                ctx.lineTo(px, py);
+                ctx.stroke();
+                ctx.setLineDash([]);
+              }
 
               ctx.fillStyle = poi.color.hex;
               ctx.strokeStyle = '#ffffff';
