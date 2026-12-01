@@ -1,3 +1,6 @@
+// Konfiguracja podkładów mapowych dla GPX Alive.
+// W kolejnych krokach będziemy edytować wyłącznie ten plik.
+
 const DARK_MODE_STYLE = {
   version: 8,
   name: 'Dark Mode',
@@ -132,6 +135,13 @@ window.MAP_PROVIDERS = {
     darkAttr: true,
     style: DARK_MODE_STYLE
   },
+  ofm_bright: {
+    label: { en: 'OpenFreeMap Bright', pl: 'OpenFreeMap Bright' },
+    attr: '© OpenFreeMap • OpenMapTiles • OpenStreetMap',
+    maxZ: 18,
+    isVector: true,
+    style: 'https://tiles.openfreemap.org/styles/bright'
+  },
   topo_relief: {
     label: { en: 'Topo 3D (Relief)', pl: 'Topo 3D (Relief)' },
     attr: '© OpenTopoMap • Esri World Hillshade',
@@ -170,4 +180,3 @@ window.MAP_PROVIDERS = {
     url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`
   }
 };
-``
