@@ -1,6 +1,3 @@
-// Konfiguracja podkładów mapowych dla GPX Alive.
-// W kolejnych krokach będziemy edytować wyłącznie ten plik.
-
 const DARK_MODE_STYLE = {
   version: 8,
   name: 'Dark Mode',
@@ -141,6 +138,26 @@ window.MAP_PROVIDERS = {
     maxZ: 18,
     isVector: true,
     style: 'https://tiles.openfreemap.org/styles/bright'
+  },
+  protomaps_light: {
+    label: { en: 'Light Basemap Map', pl: 'Light Basemap Map' },
+    attr: '© Protomaps • © OpenStreetMap',
+    maxZ: 18,
+    isVector: true,
+    style: 'https://api.protomaps.com/styles/v5/light/en.json?key=e94e094e8690175a'
+  },
+  stamen_watercolor: {
+    label: { en: 'Stamen Watercolor Map', pl: 'Stamen Watercolor Map' },
+    attr: '© Stadia Maps • © Stamen Design • © OpenStreetMap',
+    maxZ: 16,
+    url: (z, x, y) => `https://tiles.stadiamaps.com/tiles/stamen_watercolor/${z}/${x}/${y}.jpg?api_key=e694343e-b92c-4627-a82c-2016d324d6ff`
+  },
+  maptiler_aquarelle: {
+    label: { en: 'Aquarelle map', pl: 'Aquarelle map' },
+    attr: '© MapTiler • © OpenStreetMap',
+    maxZ: 18,
+    isVector: true,
+    style: 'https://api.maptiler.com/maps/aquarelle-v4/style.json?key=OUqiy8SKd1Zc5OWRiihp'
   },
   topo_relief: {
     label: { en: 'Topo 3D (Relief)', pl: 'Topo 3D (Relief)' },
