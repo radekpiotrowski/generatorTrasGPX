@@ -159,13 +159,6 @@ window.MAP_PROVIDERS = {
     isVector: true,
     style: 'https://api.maptiler.com/maps/aquarelle-v4/style.json?key=OUqiy8SKd1Zc5OWRiihp'
   },
-  topo_relief: {
-    label: { en: 'Topo 3D (Relief)', pl: 'Topo 3D (Relief)' },
-    attr: '© OpenTopoMap • Esri World Hillshade',
-    maxZ: 17,
-    url: (z, x, y) => `https://a.tile.opentopomap.org/${z}/${x}/${y}.png`,
-    overlayUrl: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/${z}/${y}/${x}`
-  },
   cyclosm: {
     label: { en: 'CyclOSM (Cycling)', pl: 'CyclOSM (Rowerowa)' },
     attr: '© OpenStreetMap contributors • CyclOSM',
@@ -178,20 +171,8 @@ window.MAP_PROVIDERS = {
     maxZ: 17,
     url: (z, x, y) => `https://a.tile.opentopomap.org/${z}/${x}/${y}.png`
   },
-  esri_topo: {
-    label: { en: 'Topo (ArcGIS)', pl: 'Topo (ArcGIS)' },
-    attr: 'Tiles © Esri & OpenStreetMap contributors',
-    maxZ: 18,
-    url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/${z}/${y}/${x}`
-  },
-  esri_street: {
-    label: { en: 'Streets (ArcGIS)', pl: 'Uliczna (ArcGIS)' },
-    attr: 'Tiles © Esri & OpenStreetMap contributors',
-    maxZ: 18,
-    url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`
-  },
   esri_sat: {
-    label: { en: 'Satellite (Esri)', pl: 'Satelita (Esri)' },
+    label: { en: 'Satellite', pl: 'Satelita' },
     attr: 'Tiles © Esri',
     maxZ: 18,
     url: (z, x, y) => `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`
