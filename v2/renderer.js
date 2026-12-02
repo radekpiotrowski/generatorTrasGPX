@@ -1,4 +1,3 @@
-```js
 (function () {
   const { worldToLonLat, formatClockHHMM, formatMsOfDayHHMM } = window.GPXParser;
 
@@ -1564,4 +1563,3 @@
     renderFrame
   };
 })();
-```
