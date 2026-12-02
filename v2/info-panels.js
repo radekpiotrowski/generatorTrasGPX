@@ -1,4 +1,3 @@
-```js
 (function () {
   const drawer = document.getElementById('infoDrawer');
   const titleEl = document.getElementById('infoDrawerTitle');
@@ -84,4 +83,3 @@
     close
   };
 })();
-```
