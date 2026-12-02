@@ -914,6 +914,22 @@
 
   function getHudClockText(state, currentSimMs, states) {
     const t = state.tr();
+    if (state.useClockLabels === 'multiDayClock') {
+      const sumDone = states.reduce((acc, s) => acc + s.st.km, 0);
+      let activeItem = states.find((s) => s.st.status === 'riding');
+      if (!activeItem) {
+        const allFinished = states.length > 0 && states[states.length - 1].st.status === 'finished';
+        activeItem = allFinished ? states[states.length - 1] : states[0];
+      }
+      const trk = activeItem?.slot?.track;
+      let timeTxt = formatClockHHMM(currentSimMs, true);
+      if (trk && trk.hasRealTime) {
+        const clampedSim = Math.max(trk.simStartMs, Math.min(trk.simEndMs, currentSimMs));
+        const realMs = trk.rawStartMs + (clampedSim - trk.simStartMs);
+        timeTxt = `${t.hudHour}: ${formatClockHHMM(realMs)}`;
+      }
+      return `${t.hudTotal}: ${sumDone.toFixed(1)} / ${state.globalMaxKm.toFixed(1)} km • ${timeTxt}`;
+    }
     if (state.useClockLabels === 'multiDay') {
       const sumDone = states.reduce((acc, s) => acc + s.st.km, 0);
       return `${t.hudTotal}: ${sumDone.toFixed(1)} / ${state.globalMaxKm.toFixed(1)} km • ${formatClockHHMM(currentSimMs, true)}`;
