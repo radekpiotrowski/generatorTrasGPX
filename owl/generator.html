@@ -63,15 +63,76 @@
     }
     .tracks-summary:empty { display: none; }
 
-    .controls, .inputs, .action-footer {
+    .controls, .inputs, .action-row {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
       align-items: center;
     }
     .action-footer {
-      padding-top: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-items: flex-start;
+      padding-top: 8px;
       border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .aspect-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .aspect-label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .aspect-tiles {
+      display: inline-flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .ratio-tile {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--muted);
+      border-radius: 9px;
+      width: 54px;
+      height: 48px;
+      cursor: pointer;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 0;
+      transition: all 0.15s ease;
+    }
+    .ratio-tile:hover:not(:disabled) {
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.3);
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .ratio-tile.active {
+      background: linear-gradient(135deg, #f97316, #ea580c);
+      border-color: #fb923c;
+      color: #ffffff;
+      box-shadow: 0 4px 12px rgba(249, 115, 22, 0.3);
+    }
+    .ratio-tile:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+    .ratio-tile svg {
+      display: block;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.7;
     }
 
     .lang-switch {
@@ -148,10 +209,10 @@
       box-shadow: 0 0 0 1px #f97316;
     }
     .slot-card.empty {
-      background: linear-gradient(135deg, #16a34a, #15803d);
-      border: 1px solid #4ade80;
-      color: #ffffff;
-      box-shadow: 0 6px 18px rgba(34, 197, 94, 0.24);
+      background: rgba(34, 197, 94, 0.14);
+      border: 1px solid rgba(74, 222, 128, 0.45);
+      color: #86efac;
+      box-shadow: 0 4px 14px rgba(34, 197, 94, 0.12);
       align-items: center;
       text-align: center;
       padding: 12px 16px;
@@ -159,14 +220,14 @@
       font-size: 12.5px;
       line-height: 1.35;
       font-weight: 700;
-      transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
     }
     .slot-card.empty:hover {
-      background: linear-gradient(135deg, #22c55e, #16a34a);
-      border-color: #86efac;
+      background: rgba(34, 197, 94, 0.24);
+      border-color: #4ade80;
       color: #ffffff;
       transform: translateY(-1px);
-      box-shadow: 0 8px 22px rgba(34, 197, 94, 0.36);
+      box-shadow: 0 6px 18px rgba(34, 197, 94, 0.24);
     }
 
     .add-slot-btn {
@@ -185,22 +246,22 @@
       gap: 6px;
       padding: 8px 12px;
       text-align: center;
-      transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
     }
     .add-slot-btn.gpx-add {
-      background: linear-gradient(135deg, #16a34a, #15803d);
-      border: 1px solid #4ade80;
-      color: #ffffff;
-      box-shadow: 0 6px 18px rgba(34, 197, 94, 0.24);
+      background: rgba(34, 197, 94, 0.14);
+      border: 1px solid rgba(74, 222, 128, 0.45);
+      color: #86efac;
+      box-shadow: 0 4px 14px rgba(34, 197, 94, 0.12);
       font-size: 12.5px;
       line-height: 1.35;
     }
     .add-slot-btn.gpx-add:hover:not(:disabled) {
-      background: linear-gradient(135deg, #22c55e, #16a34a);
-      border-color: #86efac;
+      background: rgba(34, 197, 94, 0.24);
+      border-color: #4ade80;
       color: #ffffff;
       transform: translateY(-1px);
-      box-shadow: 0 8px 22px rgba(34, 197, 94, 0.36);
+      box-shadow: 0 6px 18px rgba(34, 197, 94, 0.24);
     }
     .add-slot-btn.poi-add {
       min-height: 44px;
@@ -407,7 +468,7 @@
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
-      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
     }
     button.action:hover:not(:disabled) { background: #264038; transform: translateY(-1px); }
     button.action.active-mode {
@@ -415,10 +476,21 @@
       border-color: #38bdf8;
       color: #ffffff;
     }
+    button.action.reset-btn {
+      background: linear-gradient(135deg, #ef4444, #dc2626);
+      border-color: #f87171;
+      color: #ffffff;
+      opacity: 0.65;
+    }
     button.action.reset-btn:hover:not(:disabled) {
-      background: rgba(239, 68, 68, 0.2);
-      border-color: rgba(248, 113, 113, 0.65);
-      color: #fecaca;
+      background: linear-gradient(135deg, #ef4444, #dc2626);
+      opacity: 0.85;
+      transform: translateY(-1px);
+    }
+    button.action.reset-btn:disabled {
+      opacity: 0.25;
+      cursor: not-allowed;
+      transform: none;
     }
     button.primary {
       background: linear-gradient(135deg, #f97316, #ea580c);
@@ -561,13 +633,6 @@
         <label class="field"><span data-i18n="lblMap">Map:</span>
           <select id="inMapStyle"></select>
         </label>
-        <label class="field"><span data-i18n="lblFormat">Aspect:</span>
-          <select id="inAspect">
-            <option value="1600x900" selected data-i18n="optLand">16:9 (Landscape)</option>
-            <option value="1080x1920" data-i18n="optPort">9:16 (Reels / Shorts)</option>
-            <option value="1080x1080" data-i18n="optSq">1:1 (Square)</option>
-          </select>
-        </label>
         <label class="field" id="timeSyncWrap"><span data-i18n="lblTimeSync">Ride timing:</span>
           <select id="inTimeSync">
             <option value="clock" selected data-i18n="optClock">By clock (GPX start/end)</option>
@@ -599,7 +664,7 @@
           <span data-i18n="lblHMax">Max elevation on chart</span>
         </label>
         <label class="field">
-          <input id="inShowLegend" type="checkbox" checked />
+          <input id="inShowLegend" type="checkbox" />
           <span data-i18n="lblLegend">Legend</span>
         </label>
       </div>
@@ -638,10 +703,31 @@
     <div class="pois-grid" id="poisGrid"></div>
 
     <div class="action-footer">
-      <button class="action" id="pauseBtn" disabled data-i18n="btnPause">⏸ Pause</button>
-      <button class="action primary" id="recordBtn" disabled data-i18n="btnGenerate">Generate video</button>
-      <button class="action reset-btn" id="resetBtn" disabled data-i18n="btnReset">↺ Reset</button>
-      <a href="https://buycoffee.to/radekpiotrowski" target="_blank" rel="noopener" class="coffee-btn" data-i18n="btnCoffee">☕ Like it? You can buy me a coffee :)</a>
+      <div class="action-row">
+        <button class="action" id="pauseBtn" disabled data-i18n="btnPause">⏸ Pause</button>
+        <button class="action reset-btn" id="resetBtn" disabled data-i18n="btnReset">↺ Reset</button>
+      </div>
+      <div class="action-row aspect-row">
+        <span class="aspect-label" data-i18n="lblFormat">Aspect:</span>
+        <div class="aspect-tiles" role="group" aria-label="Aspect ratio">
+          <button type="button" class="ratio-tile active" data-aspect="1600x900" data-i18n-title="optLand" title="16:9 (Landscape)">
+            <svg width="24" height="20" viewBox="0 0 24 20" aria-hidden="true"><rect x="2" y="4.375" width="20" height="11.25" rx="1.8"/></svg>
+            <span>16:9</span>
+          </button>
+          <button type="button" class="ratio-tile" data-aspect="1080x1920" data-i18n-title="optPort" title="9:16 (Reels / Shorts)">
+            <svg width="20" height="22" viewBox="0 0 20 22" aria-hidden="true"><rect x="4.375" y="1" width="11.25" height="20" rx="1.8"/></svg>
+            <span>9:16</span>
+          </button>
+          <button type="button" class="ratio-tile" data-aspect="1080x1080" data-i18n-title="optSq" title="1:1 (Square)">
+            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="1.8"/></svg>
+            <span>1:1</span>
+          </button>
+        </div>
+      </div>
+      <div class="action-row">
+        <button class="action primary" id="recordBtn" disabled data-i18n="btnGenerate">Generate video</button>
+        <a href="https://buycoffee.to/radekpiotrowski" target="_blank" rel="noopener" class="coffee-btn" data-i18n="btnCoffee">☕ Like it? You can buy me a coffee :)</a>
+      </div>
     </div>
   </div>
 
@@ -681,9 +767,9 @@
     const resetBtn = document.getElementById('resetBtn');
     const statusText = document.getElementById('statusText');
     const tracksSummary = document.getElementById('tracksSummary');
+    const aspectTiles = [...document.querySelectorAll('.ratio-tile')];
 
     const inMapStyle = document.getElementById('inMapStyle');
-    const inAspect = document.getElementById('inAspect');
     const inTimeSync = document.getElementById('inTimeSync');
     const timeSyncWrap = document.getElementById('timeSyncWrap');
     const inDuration = document.getElementById('inDuration');
@@ -950,6 +1036,10 @@
       resetBtn.disabled = isRecording || !hasAnyData;
     }
 
+    function setAspectTilesDisabled(flag) {
+      aspectTiles.forEach((btn) => { btn.disabled = flag; });
+    }
+
     function rectsOverlap(a, b, gap = 3) {
       return a.x0 < b.x1 + gap && a.x1 + gap > b.x0 && a.y0 < b.y1 + gap && a.y1 + gap > b.y0;
     }
@@ -1105,6 +1195,10 @@
       document.querySelectorAll('[data-i18n-html]').forEach((el) => {
         const key = el.dataset.i18nHtml;
         if (t[key] !== undefined) el.innerHTML = t[key];
+      });
+      document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+        const key = el.dataset.i18nTitle;
+        if (t[key] !== undefined) el.title = t[key];
       });
 
       populateMapStylesSelect();
@@ -1943,13 +2037,15 @@
 
     function onTracksChanged() {
       const active = getActiveSlots();
-      updateMultiDayAvailability();
-      updateResetBtnState();
 
       if (active.length === 0) {
+        pois = [];
+        nextPoiId = 1;
         setPickMode(null);
         isPaused = false;
         timeSyncWrap.style.opacity = '1';
+        updateMultiDayAvailability();
+        updateResetBtnState();
         updatePauseBtnUI();
         dropZone.classList.add('empty-stage');
         dropOverlay.classList.remove('hidden');
@@ -1963,6 +2059,8 @@
         return;
       }
 
+      updateMultiDayAvailability();
+      updateResetBtnState();
       dropZone.classList.remove('empty-stage');
       dropOverlay.classList.add('hidden');
       pauseBtn.disabled = false;
@@ -3358,17 +3456,22 @@
       }
     });
 
-    inAspect.addEventListener('change', () => {
-      const [w, h] = inAspect.value.split('x').map(Number);
-      canvas.width = w;
-      canvas.height = h;
-      if (getActiveSlots().length) {
-        computeOverviewCamera();
-        preloadTiles();
-        if (!isPaused) startAnimation();
-      } else {
-        syncVectorMapVisibility();
-      }
+    aspectTiles.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (isRecording) return;
+        const val = btn.dataset.aspect;
+        aspectTiles.forEach((b) => b.classList.toggle('active', b === btn));
+        const [w, h] = val.split('x').map(Number);
+        canvas.width = w;
+        canvas.height = h;
+        if (getActiveSlots().length) {
+          computeOverviewCamera();
+          preloadTiles();
+          if (!isPaused) startAnimation();
+        } else {
+          syncVectorMapVisibility();
+        }
+      });
     });
 
     inMapStyle.addEventListener('change', () => {
@@ -3399,6 +3502,7 @@
       isRecording = true;
       recordBtn.disabled = true;
       pauseBtn.disabled = true;
+      setAspectTilesDisabled(true);
       updateResetBtnState();
       recordBtn.textContent = t.recFetch;
       statusText.textContent = t.recPrep;
@@ -3436,6 +3540,7 @@
 
         recordBtn.disabled = false;
         pauseBtn.disabled = false;
+        setAspectTilesDisabled(false);
         updateResetBtnState();
         recordBtn.textContent = tr().btnGenerate;
         updateStatusLine();
