@@ -3,8 +3,6 @@
     en: {
       docTitle: 'GPX Alive – GPX to Video Animation Maker',
       appSub: '– GPX to Video Animation Maker',
-      navOptions: 'Features',
-      navFaq: 'FAQ',
       navCoffee: '☕ Buy me a coffee',
       secSettings: 'Video Format & Animation',
       btnAddPoiMap: '📍 Add POI by clicking map',
@@ -18,9 +16,9 @@
       optLand: '16:9 (Landscape)',
       optPort: '9:16 (Reels / Shorts)',
       optSq: '1:1 (Square)',
-      lblTimeSync: 'Track start:',
-      optClock: 'By clock (GPX start/end)',
-      optRel: 'Simultaneous start',
+      lblTimeSync: 'Track animation:',
+      optClock: 'Use GPX ride times',
+      optRel: 'Smooth animation',
       lblDur: 'Duration (s):',
       lblMultiDay: 'Multi-day trip',
       lblUseGpxPace: 'GPX pace & pauses',
@@ -66,31 +64,11 @@
       errZipEmpty: (name) => `No .gpx files were found inside archive: ${name}`,
       errZipUnavailable: 'ZIP library failed to load. Please upload unpacked .gpx files.',
       footerTxt: '© GPX Alive, created by Radek Piotrowski',
-      footerHome: 'Home',
-      featuresTitle: 'Features',
-      featuresList: [
-        { icon: '🗺️', title: 'Multiple map styles', desc: 'OpenStreetMap, custom vector Dark Mode, Topo 3D relief shading, CyclOSM, OpenTopoMap and Satellite.' },
-        { icon: '⏱️', title: 'Real-time sync & multi-day mode', desc: 'Compare riders by real clock time & GPX pace, or switch on "Multi-day trip" to play stages sequentially one after another.' },
-        { icon: '⛰️', title: 'Shared elevation & h max', desc: 'All tracks on one chart (or one continuous multi-colored profile for multi-day trips) with highest peak flag (h max).' },
-        { icon: '📍', title: 'Custom POIs', desc: 'Import waypoints from GPX, click the map or paste <code>lat, lon</code> coordinates. Pause preview to adjust icons, size and labels.' },
-        { icon: '📱', title: '16:9, 9:16 and 1:1', desc: 'In vertical mode the legend sits above the map so it never covers your tracks.' },
-        { icon: '🔒', title: '100% private', desc: "Your GPX files and .zip archives are processed in your browser's memory. Nothing is stored or sent to a server." }
-      ],
-      faqTitle: 'Frequently Asked Questions',
-      faqList: [
-        { q: 'How do I convert a GPX file to a video?', a: 'Upload your GPX file to GPX Alive, choose a map style and video format, then click "Generate video". The route is animated on the map and saved as a video file.' },
-        { q: 'Is GPX Alive really free?', a: 'Yes. It is free, has no ads and needs no account.' },
-        { q: 'Are my GPX files uploaded anywhere?', a: 'No. Everything runs locally in your browser, so your tracks stay on your device.' },
-        { q: 'Can I compare several tracks in one video?', a: 'Yes. Add multiple GPX files, give each a name and color, and watch them move on the same map and elevation chart.' },
-        { q: 'Where can I get GPX files?', a: 'Export them from Strava, Garmin Connect, Komoot, Veloplanner and most other sports or route-planning apps.' },
-        { q: 'Can I animate a multi-day trip from several GPX files?', a: 'Yes. Enable "Multi-day trip" in GPX Alive, upload multiple GPX files (or a single .zip archive) and drag cards to set their order. Stages play sequentially on one continuous elevation chart with total distance and the highest point (h max).' }
-      ]
+      footerHome: 'Home'
     },
     pl: {
       docTitle: 'GPX Alive – zamień ślad GPX w wideo',
       appSub: '– zamień ślad GPX w wideo',
-      navOptions: 'Funkcje',
-      navFaq: 'FAQ',
       navCoffee: '☕ Postaw kawę',
       secSettings: 'Format wideo i opcje animacji',
       btnAddPoiMap: '📍 Dodaj POI klikając na mapie',
@@ -104,9 +82,9 @@
       optLand: '16:9 (Poziom)',
       optPort: '9:16 (Reels / Shorts)',
       optSq: '1:1 (Kwadrat)',
-      lblTimeSync: 'Start tracków:',
-      optClock: 'Wg godziny (start/koniec z GPX)',
-      optRel: 'Wspólny start',
+      lblTimeSync: 'Sposób animacji tracków:',
+      optClock: 'Uwzględnij czas przejazdu z GPX',
+      optRel: 'Płynna animacja',
       lblDur: 'Czas (s):',
       lblMultiDay: 'Trip wielodniowy',
       lblUseGpxPace: 'Tempo i pauzy z GPX',
@@ -152,25 +130,7 @@
       errZipEmpty: (name) => `W archiwum ${name} nie znaleziono plików .gpx.`,
       errZipUnavailable: 'Biblioteka ZIP nie załadowała się. Wgraj rozpakowane pliki .gpx.',
       footerTxt: '© GPX Alive, stworzone przez Radek Piotrowski',
-      footerHome: 'Strona główna',
-      featuresTitle: 'Funkcje',
-      featuresList: [
-        { icon: '🗺️', title: 'Wiele podkładów mapowych', desc: 'OpenStreetMap, autorski wektorowy Dark Mode, Topo 3D z cieniowaniem gór, CyclOSM, OpenTopoMap i Satelita.' },
-        { icon: '⏱️', title: 'Synchronizacja czasu i tryb wielodniowy', desc: 'Porównuj przejazdy wg realnej godziny i tempa z GPX albo włącz „Trip wielodniowy”, by odtwarzać etapy po kolei.' },
-        { icon: '⛰️', title: 'Wspólny wykres i h max', desc: 'Wszystkie trasy na jednym wykresie (lub ciągła wielokolorowa linia dla wypraw wielodniowych) z flagą najwyższego punktu h max.' },
-        { icon: '📍', title: 'Własne punkty POI', desc: 'Importuj waypointy z GPX, klikaj w mapę albo wklej współrzędne <code>lat, lon</code>. Zatrzymaj podgląd na pauzie i zmieniaj ikony, skalę oraz etykiety.' },
-        { icon: '📱', title: 'Formaty 16:9, 9:16 i 1:1', desc: 'W trybie pionowym legenda układa się nad mapą i nie zasłania tras.' },
-        { icon: '🔒', title: '100% prywatności', desc: 'Pliki GPX oraz archiwa .zip są przetwarzane w pamięci Twojej przeglądarki. Nic nie jest zapisywane ani wysyłane na serwer.' }
-      ],
-      faqTitle: 'Najczęściej zadawane pytania (FAQ)',
-      faqList: [
-        { q: 'Jak zamienić plik GPX na wideo?', a: 'Wgraj plik GPX do GPX Alive, wybierz styl mapy i format wideo, a potem kliknij „Generuj video”. Trasa zostanie zanimowana na mapie i zapisana jako plik wideo.' },
-        { q: 'Czy GPX Alive jest naprawdę darmowy?', a: 'Tak. Jest bezpłatny, bez reklam i bez zakładania konta.' },
-        { q: 'Czy moje pliki GPX są gdzieś wysyłane?', a: 'Nie. Wszystko działa lokalnie w przeglądarce, więc ślady zostają na Twoim urządzeniu.' },
-        { q: 'Czy mogę porównać kilka tras w jednym wideo?', a: 'Tak. Dodaj kilka plików GPX, nadaj im nazwy i kolory, a zobaczysz je na jednej mapie i jednym wykresie wysokości.' },
-        { q: 'Skąd wziąć plik GPX?', a: 'Wyeksportuj go ze Stravy, Garmin Connect, Komoota, Veloplannera i większości aplikacji sportowych lub do planowania tras.' },
-        { q: 'Czy mogę zrobić animację wielodniowej podróży z kilku plików GPX?', a: 'Tak. Zaznacz „Trip wielodniowy” w GPX Alive, wgraj kilka plików GPX (lub jedną paczkę .zip) i ustaw ich kolejność przeciągając kafelki. Etapy odtworzą się jeden po drugim na ciągłym wykresie wysokości z sumą km i szczytem h max.' }
-      ]
+      footerHome: 'Strona główna'
     }
   };
 
