@@ -121,8 +121,8 @@
           <div class="divider"></div>
 
           <div class="inputs">
-            <label class="field" id="timeSyncWrap"><span data-i18n="lblTimeSync">Track start:</span>
-              <select id="inTimeSync">
+            <label class="field disabled-field" id="timeSyncWrap"><span data-i18n="lblTimeSync">Track start:</span>
+              <select id="inTimeSync" disabled>
                 <option value="clock" selected data-i18n="optClock">By clock (GPX start/end)</option>
                 <option value="relative" data-i18n="optRel">Simultaneous start</option>
               </select>
@@ -151,33 +151,43 @@
         </div>
 
         <!-- 3. POI NA MAPIE -->
-        <div class="card">
+        <div class="card" id="poisCard">
           <div class="section-head">
             <div class="section-head-left">
               <span class="step-badge">3</span>
               <span class="section-title" data-i18n="secPois">POIs on map (optional)</span>
             </div>
+            <div class="section-head-actions">
+              <button type="button" class="collapse-btn" id="collapsePoisBtn" aria-expanded="true" title="Toggle section">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+            </div>
           </div>
-          <div class="inputs">
-            <label class="field">
-              <input id="inShowPoi" type="checkbox" checked />
-              <span data-i18n="lblPois">Show POIs</span>
-            </label>
-            <label class="field">
-              <input id="inShowPoiLabels" type="checkbox" checked />
-              <span data-i18n="lblPoiLabels">POI labels</span>
-            </label>
-            <label class="field">
-              <span data-i18n="lblPoiSize">POI size:</span>
-              <input id="inPoiScale" type="range" min="0.4" max="2.5" step="0.1" value="1" />
-              <span id="poiScaleVal" style="color: var(--text); font-weight: 700; min-width: 34px;">100%</span>
-            </label>
-            <label class="field">
-              <input id="inShowPoiOnElev" type="checkbox" checked />
-              <span data-i18n="lblPoiOnElev">POI on chart</span>
-            </label>
+
+          <div class="collapsible-body" id="poisCardBody">
+            <div class="inputs">
+              <label class="field">
+                <input id="inShowPoi" type="checkbox" checked />
+                <span data-i18n="lblPois">Show POIs</span>
+              </label>
+              <label class="field">
+                <input id="inShowPoiLabels" type="checkbox" checked />
+                <span data-i18n="lblPoiLabels">POI labels</span>
+              </label>
+              <label class="field">
+                <span data-i18n="lblPoiSize">POI size:</span>
+                <input id="inPoiScale" type="range" min="0.4" max="2.5" step="0.1" value="1" />
+                <span id="poiScaleVal" style="color: var(--text); font-weight: 700; min-width: 34px;">100%</span>
+              </label>
+              <label class="field">
+                <input id="inShowPoiOnElev" type="checkbox" checked />
+                <span data-i18n="lblPoiOnElev">POI on chart</span>
+              </label>
+            </div>
+            <div class="pois-grid" id="poisGrid"></div>
           </div>
-          <div class="pois-grid" id="poisGrid"></div>
         </div>
 
       </div>
