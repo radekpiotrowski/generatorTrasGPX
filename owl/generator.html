@@ -53,6 +53,15 @@
     .title { display: flex; flex-direction: column; gap: 2px; }
     .title strong { font-size: 16px; }
     .status { font-size: 12px; color: var(--muted); }
+    .status:empty { display: none; }
+
+    .tracks-summary {
+      font-size: 12px;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-top: -4px;
+    }
+    .tracks-summary:empty { display: none; }
 
     .controls, .inputs, .action-footer {
       display: flex;
@@ -139,37 +148,26 @@
       box-shadow: 0 0 0 1px #f97316;
     }
     .slot-card.empty {
-      border-style: dashed;
-      border-color: rgba(255, 255, 255, 0.22);
+      background: linear-gradient(135deg, #16a34a, #15803d);
+      border: 1px solid #4ade80;
+      color: #ffffff;
+      box-shadow: 0 6px 18px rgba(34, 197, 94, 0.24);
       align-items: center;
       text-align: center;
-      padding: 10px 22px 10px 12px;
+      padding: 12px 16px;
       cursor: pointer;
-      color: var(--muted);
-      font-size: 12px;
+      font-size: 12.5px;
       line-height: 1.35;
-      font-weight: 600;
-      transition: background 0.15s ease, border-color 0.15s ease;
+      font-weight: 700;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
     }
     .slot-card.empty:hover {
-      background: rgba(249, 115, 22, 0.08);
-      border-color: rgba(249, 115, 22, 0.55);
-      color: var(--text);
+      background: linear-gradient(135deg, #22c55e, #16a34a);
+      border-color: #86efac;
+      color: #ffffff;
+      transform: translateY(-1px);
+      box-shadow: 0 8px 22px rgba(34, 197, 94, 0.36);
     }
-    .empty-remove {
-      position: absolute;
-      top: 5px;
-      right: 6px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      color: var(--muted);
-      border-radius: 5px;
-      padding: 0 5px;
-      font-size: 11px;
-      line-height: 1.4;
-      cursor: pointer;
-    }
-    .empty-remove:hover { color: #fff; background: rgba(255, 255, 255, 0.2); }
 
     .add-slot-btn {
       appearance: none;
@@ -185,9 +183,24 @@
       align-items: center;
       justify-content: center;
       gap: 6px;
-      padding: 8px 10px;
+      padding: 8px 12px;
       text-align: center;
-      transition: background 0.15s ease, transform 0.12s ease;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+    }
+    .add-slot-btn.gpx-add {
+      background: linear-gradient(135deg, #16a34a, #15803d);
+      border: 1px solid #4ade80;
+      color: #ffffff;
+      box-shadow: 0 6px 18px rgba(34, 197, 94, 0.24);
+      font-size: 12.5px;
+      line-height: 1.35;
+    }
+    .add-slot-btn.gpx-add:hover:not(:disabled) {
+      background: linear-gradient(135deg, #22c55e, #16a34a);
+      border-color: #86efac;
+      color: #ffffff;
+      transform: translateY(-1px);
+      box-shadow: 0 8px 22px rgba(34, 197, 94, 0.36);
     }
     .add-slot-btn.poi-add {
       min-height: 44px;
@@ -344,6 +357,13 @@
       white-space: nowrap;
       transition: opacity 0.15s ease;
     }
+    label.field.disabled-field {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+    label.field.disabled-field input {
+      cursor: not-allowed;
+    }
     label.field input[type="checkbox"] {
       accent-color: #f97316;
       cursor: pointer;
@@ -387,13 +407,18 @@
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
-      transition: transform 0.12s ease, background 0.15s ease;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     }
     button.action:hover:not(:disabled) { background: #264038; transform: translateY(-1px); }
     button.action.active-mode {
       background: #0284c7;
       border-color: #38bdf8;
       color: #ffffff;
+    }
+    button.action.reset-btn:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.2);
+      border-color: rgba(248, 113, 113, 0.65);
+      color: #fecaca;
     }
     button.primary {
       background: linear-gradient(135deg, #f97316, #ea580c);
@@ -519,7 +544,7 @@
     <div class="row">
       <div class="title">
         <strong data-i18n="appTitle">GPX Alive – GPX to Video Animation Maker</strong>
-        <span class="status" id="statusText">Step 1: Upload GPX file(s) or a .zip archive.</span>
+        <span class="status" id="statusText"></span>
       </div>
       <div class="controls">
         <div class="lang-switch" role="group" aria-label="Language">
@@ -557,8 +582,8 @@
 
     <div class="row">
       <div class="inputs">
-        <label class="field">
-          <input id="inMultiDay" type="checkbox" />
+        <label class="field disabled-field" id="multiDayToggleWrap">
+          <input id="inMultiDay" type="checkbox" disabled />
           <span data-i18n="lblMultiDay">Multi-day trip</span>
         </label>
         <label class="field" id="paceToggleWrap">
@@ -577,6 +602,11 @@
           <input id="inShowLegend" type="checkbox" checked />
           <span data-i18n="lblLegend">Legend</span>
         </label>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="inputs">
         <label class="field">
           <input id="inShowPoi" type="checkbox" checked />
           <span data-i18n="lblPois">POI markers</span>
@@ -601,6 +631,7 @@
       <span data-i18n="secTracks">GPX Tracks</span>
       <span class="section-hint" data-i18n="secTracksHint">Drag ⋮⋮ cards to reorder tracks</span>
     </div>
+    <div class="tracks-summary" id="tracksSummary"></div>
     <div class="slots-grid" id="slotsGrid"></div>
 
     <div class="section-label"><span data-i18n="secPois">POI Markers</span></div>
@@ -609,6 +640,7 @@
     <div class="action-footer">
       <button class="action" id="pauseBtn" disabled data-i18n="btnPause">⏸ Pause</button>
       <button class="action primary" id="recordBtn" disabled data-i18n="btnGenerate">Generate video</button>
+      <button class="action reset-btn" id="resetBtn" disabled data-i18n="btnReset">↺ Reset</button>
       <a href="https://buycoffee.to/radekpiotrowski" target="_blank" rel="noopener" class="coffee-btn" data-i18n="btnCoffee">☕ Like it? You can buy me a coffee :)</a>
     </div>
   </div>
@@ -646,7 +678,9 @@
 
     const pauseBtn = document.getElementById('pauseBtn');
     const recordBtn = document.getElementById('recordBtn');
+    const resetBtn = document.getElementById('resetBtn');
     const statusText = document.getElementById('statusText');
+    const tracksSummary = document.getElementById('tracksSummary');
 
     const inMapStyle = document.getElementById('inMapStyle');
     const inAspect = document.getElementById('inAspect');
@@ -654,6 +688,7 @@
     const timeSyncWrap = document.getElementById('timeSyncWrap');
     const inDuration = document.getElementById('inDuration');
     const inMultiDay = document.getElementById('inMultiDay');
+    const multiDayToggleWrap = document.getElementById('multiDayToggleWrap');
     const inUseGpxPace = document.getElementById('inUseGpxPace');
     const paceToggleWrap = document.getElementById('paceToggleWrap');
     const inShowElev = document.getElementById('inShowElev');
@@ -683,6 +718,8 @@
         btnPause: '⏸ Pause',
         btnResume: '▶ Resume',
         btnGenerate: 'Generate video',
+        btnReset: '↺ Reset',
+        tipReset: 'Remove all uploaded GPX tracks and POI markers',
         btnCoffee: '☕ Like it? You can buy me a coffee :)',
         lblMap: 'Map:',
         lblFormat: 'Aspect:',
@@ -709,14 +746,13 @@
         secPois: 'POI Markers',
         dropTitle: 'Add GPX (you can add more than one or .zip)',
         dropSub: 'Click or drag &amp; drop one or multiple <b>.gpx</b> files or a <b>.zip</b> archive here.<br>You can also add custom <b>POI</b> markers by clicking on the map.',
-        statusInit: 'Step 1: Add GPX file(s) or a .zip archive below.',
-        statusLoaded: (n, poiTxt, maxKm, md) => `Loaded ${n} track(s)${poiTxt} • ${md ? 'Total distance' : 'Longest'}: ${maxKm} km - click "Generate video".`,
-        statusPickAdd: 'Add POI mode: click anywhere on the map (press Esc or click "📍 Add POI by clicking map" to finish).',
+        statusInit: '',
+        statusLoaded: (n, poiTxt, maxKm, md) => `Loaded ${n} track(s)${poiTxt} • ${md ? 'Total distance' : 'Longest'}: ${maxKm} km`,
+        statusPickAdd: 'Add POI mode: click on the map to place the marker (Esc = cancel).',
         statusPickMove: 'Click on the map to move the selected POI marker (Esc = cancel).',
         statusOsmBlocked: 'Local preview without Referer header (OSM 403) - OpenStreetMap works on GitHub Pages; locally choose Dark Mode or Topo.',
         slotAddFirst: 'Add GPX (you can add more than one or .zip)',
-        slotAddN: (n) => `Add GPX #${n} (or .zip)`,
-        slotAddNext: 'Add another GPX',
+        slotAddNext: 'Add another GPX (you can add more than one or .zip)',
         poiIcons: { diamond: '◆ Diamond', pin: '📍 Pin', flag: '⚑ Flag', target: '⌖ Target', dot: '● Dot' },
         hudHour: 'Time',
         hudElapsed: 'Elapsed',
@@ -729,7 +765,6 @@
         tipRev: 'Reverse this track',
         tipRand: 'Random color',
         tipDelGpx: 'Remove this GPX file',
-        tipDelSlot: 'Remove empty slot',
         tipMovePoi: 'Click on the map to move this POI',
         tipDelPoi: 'Delete POI marker',
         tipName: 'Enter custom name (shown in legend and next to the dot)',
@@ -748,6 +783,8 @@
         btnPause: '⏸ Pauza',
         btnResume: '▶ Wznów',
         btnGenerate: 'Generuj video',
+        btnReset: '↺ Resetuj',
+        tipReset: 'Usuń wszystkie dodane pliki GPX oraz punkty POI',
         btnCoffee: '☕ Podoba się? Możesz kupić mi kawę :)',
         lblMap: 'Mapa:',
         lblFormat: 'Format:',
@@ -774,14 +811,13 @@
         secPois: 'Punkty POI',
         dropTitle: 'Dodaj GPX, możesz dodać więcej niż jeden lub zip',
         dropSub: 'Kliknij lub przeciągnij tutaj jeden albo wiele plików <b>.gpx</b> lub paczkę <b>.zip</b>.<br>Możesz też dodawać własne punkty <b>POI</b> klikając na mapie.',
-        statusInit: 'Krok 1: Dodaj plik(i) .gpx lub archiwum .zip poniżej.',
-        statusLoaded: (n, poiTxt, maxKm, md) => `Załadowano ${n} tras${poiTxt} • ${md ? 'Suma trasy' : 'Najdłuższa'}: ${maxKm} km - kliknij „Generuj video”.`,
-        statusPickAdd: 'Tryb dodawania POI: kliknij wybrane miejsce na mapie (Esc lub kliknij „📍 Dodaj POI klikając na mapie”, aby zakończyć).',
+        statusInit: '',
+        statusLoaded: (n, poiTxt, maxKm, md) => `Załadowano ${n} tras${poiTxt} • ${md ? 'Suma trasy' : 'Najdłuższa'}: ${maxKm} km`,
+        statusPickAdd: 'Tryb dodawania POI: kliknij wybrane miejsce na mapie, aby dodać punkt (Esc = anuluj).',
         statusPickMove: 'Kliknij na mapę, aby przenieść wybrany punkt POI w nowe miejsce (Esc = anuluj).',
         statusOsmBlocked: 'Podgląd lokalny bez nagłówka Referer (OSM 403) - na GitHub Pages OpenStreetMap zadziała, a lokalnie możesz wybrać Dark Mode lub Topo.',
         slotAddFirst: 'Dodaj GPX, możesz dodać więcej niż jeden lub zip',
-        slotAddN: (n) => `Dodaj GPX #${n} (lub zip)`,
-        slotAddNext: 'Dodaj kolejny GPX',
+        slotAddNext: 'Dodaj kolejny GPX, możesz dodać więcej niż jeden lub zip',
         poiIcons: { diamond: '◆ Romb', pin: '📍 Pinezka', flag: '⚑ Flaga', target: '⌖ Cel', dot: '● Kropka' },
         hudHour: 'Godzina',
         hudElapsed: 'Czas',
@@ -794,7 +830,6 @@
         tipRev: 'Odwróć ten track',
         tipRand: 'Losowy kolor',
         tipDelGpx: 'Usuń ten plik GPX',
-        tipDelSlot: 'Usuń ten pusty slot',
         tipMovePoi: 'Kliknij na mapę, aby przenieść ten POI',
         tipDelPoi: 'Usuń punkt POI',
         tipName: 'Wpisz własną nazwę (widoczną w legendzie i przy kropce)',
@@ -898,6 +933,21 @@
 
     function isMultiDayActive() {
       return inMultiDay.checked && getActiveSlots().length >= 2;
+    }
+
+    function updateMultiDayAvailability() {
+      const canMultiDay = getActiveSlots().length >= 2;
+      inMultiDay.disabled = !canMultiDay;
+      if (!canMultiDay && inMultiDay.checked) {
+        inMultiDay.checked = false;
+      }
+      multiDayToggleWrap.classList.toggle('disabled-field', !canMultiDay);
+      multiDayToggleWrap.title = canMultiDay ? '' : tr().alertMultiDayNeedMore;
+    }
+
+    function updateResetBtnState() {
+      const hasAnyData = getActiveSlots().length > 0 || pois.length > 0;
+      resetBtn.disabled = isRecording || !hasAnyData;
     }
 
     function rectsOverlap(a, b, gap = 3) {
@@ -1043,6 +1093,7 @@
       document.title = t.docTitle;
       paceToggleWrap.title = t.tipUseGpxPace;
       hMaxToggleWrap.title = t.tipHMax;
+      resetBtn.title = t.tipReset;
 
       document.querySelectorAll('.lang-btn').forEach((b) => {
         b.classList.toggle('active', b.dataset.lang === currentLang);
@@ -1058,9 +1109,15 @@
 
       populateMapStylesSelect();
       updatePauseBtnUI();
+      updateMultiDayAvailability();
+      updateResetBtnState();
       renderSlotsUI();
       renderPoisUI();
-      if (!isRecording) updateStatusLine();
+      if (!isRecording) {
+        if (mapPickMode === 'add') statusText.textContent = t.statusPickAdd;
+        else if (typeof mapPickMode === 'number') statusText.textContent = t.statusPickMove;
+        else updateStatusLine();
+      }
     }
 
     document.querySelectorAll('.lang-btn').forEach((btn) => {
@@ -1427,18 +1484,17 @@
       pois.push(item);
       syncPoisWithTracks();
       renderPoisUI();
+      updateResetBtnState();
       return item;
     }
 
     function recomputeGlobalTimeline() {
       const active = getActiveSlots();
+      updateMultiDayAvailability();
+
       if (active.length === 0) {
         timeSyncWrap.style.opacity = '1';
         return;
-      }
-
-      if (inMultiDay.checked && active.length < 2) {
-        inMultiDay.checked = false;
       }
 
       const multiDay = isMultiDayActive();
@@ -1561,189 +1617,188 @@
 
     function renderSlotsUI() {
       const t = tr();
+      const activeCount = getActiveSlots().length;
       slotsGrid.innerHTML = '';
-      slots.forEach((slot, idx) => {
+
+      if (activeCount === 0) {
         const card = document.createElement('div');
-        if (!slot.track) {
-          card.className = 'slot-card empty';
-          card.innerHTML = `<span>${idx === 0 ? t.slotAddFirst : t.slotAddN(idx + 1)}</span>`;
-          if (slots.length > 1) {
-            const remBtn = document.createElement('button');
-            remBtn.type = 'button';
-            remBtn.className = 'empty-remove';
-            remBtn.textContent = '×';
-            remBtn.title = t.tipDelSlot;
-            remBtn.addEventListener('click', (e) => {
-              e.stopPropagation();
-              slots.splice(idx, 1);
-              renderSlotsUI();
-            });
-            card.appendChild(remBtn);
+        card.className = 'slot-card empty';
+        card.innerHTML = `<span>${t.slotAddFirst}</span>`;
+        card.addEventListener('click', () => {
+          pendingSlotIndex = 0;
+          slotFileInput.value = '';
+          slotFileInput.click();
+        });
+        card.addEventListener('dragover', (e) => e.preventDefault());
+        card.addEventListener('drop', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.dataTransfer.files && e.dataTransfer.files.length) {
+            loadFilesIntoSlots(e.dataTransfer.files, 0);
           }
-          card.addEventListener('click', () => {
-            pendingSlotIndex = idx;
-            slotFileInput.value = '';
-            slotFileInput.click();
-          });
-          card.addEventListener('dragover', (e) => e.preventDefault());
-          card.addEventListener('drop', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (draggedSlotIdx !== null) {
-              reorderSlots(draggedSlotIdx, idx);
-              draggedSlotIdx = null;
-            } else if (e.dataTransfer.files && e.dataTransfer.files.length) {
-              loadFilesIntoSlots(e.dataTransfer.files, idx);
-            }
-          });
-        } else {
-          const trk = slot.track;
-          card.className = 'slot-card draggable-slot';
-          card.draggable = true;
-          card.title = t.tipDrag;
+        });
+        slotsGrid.appendChild(card);
+        return;
+      }
 
-          card.addEventListener('dragstart', (e) => {
-            draggedSlotIdx = idx;
-            card.classList.add('dragging');
-            e.dataTransfer.effectAllowed = 'move';
-            try { e.dataTransfer.setData('text/plain', String(idx)); } catch {}
-          });
-          card.addEventListener('dragend', () => {
+      slots.forEach((slot, idx) => {
+        if (!slot.track) return;
+
+        const trk = slot.track;
+        const card = document.createElement('div');
+        card.className = 'slot-card draggable-slot';
+        card.draggable = true;
+        card.title = t.tipDrag;
+
+        card.addEventListener('dragstart', (e) => {
+          draggedSlotIdx = idx;
+          card.classList.add('dragging');
+          e.dataTransfer.effectAllowed = 'move';
+          try { e.dataTransfer.setData('text/plain', String(idx)); } catch {}
+        });
+        card.addEventListener('dragend', () => {
+          draggedSlotIdx = null;
+          card.classList.remove('dragging');
+          slotsGrid.querySelectorAll('.drag-over').forEach((el) => el.classList.remove('drag-over'));
+        });
+        card.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          if (draggedSlotIdx !== null && draggedSlotIdx !== idx) {
+            card.classList.add('drag-over');
+          }
+        });
+        card.addEventListener('dragleave', () => {
+          card.classList.remove('drag-over');
+        });
+        card.addEventListener('drop', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          card.classList.remove('drag-over');
+          if (draggedSlotIdx !== null && draggedSlotIdx !== idx) {
+            reorderSlots(draggedSlotIdx, idx);
             draggedSlotIdx = null;
-            card.classList.remove('dragging');
-            slotsGrid.querySelectorAll('.drag-over').forEach((el) => el.classList.remove('drag-over'));
-          });
-          card.addEventListener('dragover', (e) => {
-            e.preventDefault();
-            if (draggedSlotIdx !== null && draggedSlotIdx !== idx) {
-              card.classList.add('drag-over');
-            }
-          });
-          card.addEventListener('dragleave', () => {
-            card.classList.remove('drag-over');
-          });
-          card.addEventListener('drop', (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            card.classList.remove('drag-over');
-            if (draggedSlotIdx !== null && draggedSlotIdx !== idx) {
-              reorderSlots(draggedSlotIdx, idx);
-              draggedSlotIdx = null;
-            } else if (e.dataTransfer.files && e.dataTransfer.files.length) {
-              loadFilesIntoSlots(e.dataTransfer.files, idx);
-            }
-          });
+          } else if (e.dataTransfer.files && e.dataTransfer.files.length) {
+            loadFilesIntoSlots(e.dataTransfer.files, idx);
+          }
+        });
 
-          const head = document.createElement('div');
-          head.className = 'slot-head';
+        const head = document.createElement('div');
+        head.className = 'slot-head';
 
-          const nameWrap = document.createElement('div');
-          nameWrap.className = 'slot-name-wrap';
+        const nameWrap = document.createElement('div');
+        nameWrap.className = 'slot-name-wrap';
 
-          const grip = document.createElement('span');
-          grip.className = 'drag-grip';
-          grip.textContent = '⋮⋮';
-          grip.title = t.tipDrag;
+        const grip = document.createElement('span');
+        grip.className = 'drag-grip';
+        grip.textContent = '⋮⋮';
+        grip.title = t.tipDrag;
 
-          const dot = document.createElement('span');
-          dot.className = 'slot-dot';
-          dot.style.background = slot.color.hex;
+        const dot = document.createElement('span');
+        dot.className = 'slot-dot';
+        dot.style.background = slot.color.hex;
 
-          const nameInp = document.createElement('input');
-          nameInp.type = 'text';
-          nameInp.className = 'slot-name-input';
-          nameInp.value = trk.name;
-          nameInp.placeholder = `Track #${idx + 1}`;
-          nameInp.title = t.tipName;
-          nameInp.addEventListener('focus', () => { card.draggable = false; });
-          nameInp.addEventListener('blur', () => { card.draggable = true; });
-          nameInp.addEventListener('input', () => { trk.name = nameInp.value; });
+        const nameInp = document.createElement('input');
+        nameInp.type = 'text';
+        nameInp.className = 'slot-name-input';
+        nameInp.value = trk.name;
+        nameInp.placeholder = `Track #${idx + 1}`;
+        nameInp.title = t.tipName;
+        nameInp.addEventListener('focus', () => { card.draggable = false; });
+        nameInp.addEventListener('blur', () => { card.draggable = true; });
+        nameInp.addEventListener('input', () => { trk.name = nameInp.value; });
 
-          nameWrap.appendChild(grip);
-          nameWrap.appendChild(dot);
-          nameWrap.appendChild(nameInp);
+        nameWrap.appendChild(grip);
+        nameWrap.appendChild(dot);
+        nameWrap.appendChild(nameInp);
 
-          const miniBtns = document.createElement('div');
-          miniBtns.className = 'slot-mini-btns';
+        const miniBtns = document.createElement('div');
+        miniBtns.className = 'slot-mini-btns';
 
-          const revBtn = document.createElement('button');
-          revBtn.className = 'mini-btn';
-          revBtn.textContent = '⇄';
-          revBtn.title = t.tipRev;
-          revBtn.addEventListener('click', () => reverseTrack(idx));
+        const revBtn = document.createElement('button');
+        revBtn.className = 'mini-btn';
+        revBtn.textContent = '⇄';
+        revBtn.title = t.tipRev;
+        revBtn.addEventListener('click', () => reverseTrack(idx));
 
-          const randBtn = document.createElement('button');
-          randBtn.className = 'mini-btn';
-          randBtn.textContent = '🎲';
-          randBtn.title = t.tipRand;
-          randBtn.addEventListener('click', () => {
-            const others = BASIC_COLORS.filter((c) => c.key !== slot.color.key);
-            slot.color = others[Math.floor(Math.random() * others.length)];
+        const randBtn = document.createElement('button');
+        randBtn.className = 'mini-btn';
+        randBtn.textContent = '🎲';
+        randBtn.title = t.tipRand;
+        randBtn.addEventListener('click', () => {
+          const others = BASIC_COLORS.filter((c) => c.key !== slot.color.key);
+          slot.color = others[Math.floor(Math.random() * others.length)];
+          renderSlotsUI();
+        });
+
+        const delBtn = document.createElement('button');
+        delBtn.className = 'mini-btn';
+        delBtn.textContent = '×';
+        delBtn.title = t.tipDelGpx;
+        delBtn.addEventListener('click', () => {
+          pois = pois.filter((p) => p.sourceSlot !== idx);
+          if (slots.length > 1) {
+            slots.splice(idx, 1);
+            pois.forEach((p) => { if (p.sourceSlot !== null && p.sourceSlot > idx) p.sourceSlot--; });
+          } else {
+            slots[0].track = null;
+          }
+          onTracksChanged();
+        });
+
+        miniBtns.appendChild(revBtn);
+        miniBtns.appendChild(randBtn);
+        miniBtns.appendChild(delBtn);
+
+        head.appendChild(nameWrap);
+        head.appendChild(miniBtns);
+
+        const meta = document.createElement('div');
+        meta.className = 'slot-meta';
+        const durTxt = formatClockHHMM(trk.durationMs, true);
+        const timeRangeTxt = trk.hasRealTime
+          ? `${formatClockHHMM(trk.rawStartMs)}–${formatClockHHMM(trk.rawEndMs)}`
+          : `~${durTxt}`;
+        const eleInfo = trk.hasEle ? ` • ↑${Math.round(trk.gain)}m` : '';
+        meta.textContent = `#${idx + 1} • ${trk.totalKm.toFixed(1)} km${eleInfo} • ${timeRangeTxt}`;
+
+        const palRow = document.createElement('div');
+        palRow.className = 'palette-row';
+        BASIC_COLORS.forEach((c) => {
+          const sw = document.createElement('button');
+          sw.type = 'button';
+          sw.className = 'swatch' + (slot.color.key === c.key ? ' active' : '');
+          sw.style.background = c.hex;
+          sw.title = c.name;
+          sw.addEventListener('click', () => {
+            slot.color = c;
             renderSlotsUI();
           });
+          palRow.appendChild(sw);
+        });
 
-          const delBtn = document.createElement('button');
-          delBtn.className = 'mini-btn';
-          delBtn.textContent = '×';
-          delBtn.title = t.tipDelGpx;
-          delBtn.addEventListener('click', () => {
-            pois = pois.filter((p) => p.sourceSlot !== idx);
-            if (slots.length > 1) {
-              slots.splice(idx, 1);
-              pois.forEach((p) => { if (p.sourceSlot !== null && p.sourceSlot > idx) p.sourceSlot--; });
-            } else {
-              slots[0].track = null;
-            }
-            onTracksChanged();
-          });
-
-          miniBtns.appendChild(revBtn);
-          miniBtns.appendChild(randBtn);
-          miniBtns.appendChild(delBtn);
-
-          head.appendChild(nameWrap);
-          head.appendChild(miniBtns);
-
-          const meta = document.createElement('div');
-          meta.className = 'slot-meta';
-          const durTxt = formatClockHHMM(trk.durationMs, true);
-          const timeRangeTxt = trk.hasRealTime
-            ? `${formatClockHHMM(trk.rawStartMs)}–${formatClockHHMM(trk.rawEndMs)}`
-            : `~${durTxt}`;
-          const eleInfo = trk.hasEle ? ` • ↑${Math.round(trk.gain)}m` : '';
-          meta.textContent = `#${idx + 1} • ${trk.totalKm.toFixed(1)} km${eleInfo} • ${timeRangeTxt}`;
-
-          const palRow = document.createElement('div');
-          palRow.className = 'palette-row';
-          BASIC_COLORS.forEach((c) => {
-            const sw = document.createElement('button');
-            sw.type = 'button';
-            sw.className = 'swatch' + (slot.color.key === c.key ? ' active' : '');
-            sw.style.background = c.hex;
-            sw.title = c.name;
-            sw.addEventListener('click', () => {
-              slot.color = c;
-              renderSlotsUI();
-            });
-            palRow.appendChild(sw);
-          });
-
-          card.appendChild(head);
-          card.appendChild(meta);
-          card.appendChild(palRow);
-        }
+        card.appendChild(head);
+        card.appendChild(meta);
+        card.appendChild(palRow);
         slotsGrid.appendChild(card);
       });
 
-      const addBtn = document.createElement('button');
-      addBtn.type = 'button';
-      addBtn.className = 'add-slot-btn';
-      addBtn.innerHTML = `<span>${t.slotAddNext}</span>`;
-      addBtn.addEventListener('click', () => {
-        slots.push(createSlot(slots.length));
-        renderSlotsUI();
+      const addMoreBtn = document.createElement('button');
+      addMoreBtn.type = 'button';
+      addMoreBtn.className = 'add-slot-btn gpx-add';
+      addMoreBtn.innerHTML = `<span>${t.slotAddNext}</span>`;
+      addMoreBtn.addEventListener('click', () => {
+        fileInput.value = '';
+        fileInput.click();
       });
-      slotsGrid.appendChild(addBtn);
+      addMoreBtn.addEventListener('dragover', (e) => e.preventDefault());
+      addMoreBtn.addEventListener('drop', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.dataTransfer.files && e.dataTransfer.files.length) {
+          loadFilesIntoSlots(e.dataTransfer.files, null);
+        }
+      });
+      slotsGrid.appendChild(addMoreBtn);
     }
 
     function renderPoisUI() {
@@ -1806,6 +1861,8 @@
           if (mapPickMode === poi.id) setPickMode(null);
           pois = pois.filter((p) => p.id !== poi.id);
           renderPoisUI();
+          updateStatusLine();
+          updateResetBtnState();
         });
 
         miniBtns.appendChild(moveBtn);
@@ -1886,10 +1943,12 @@
 
     function onTracksChanged() {
       const active = getActiveSlots();
+      updateMultiDayAvailability();
+      updateResetBtnState();
+
       if (active.length === 0) {
         setPickMode(null);
         isPaused = false;
-        inMultiDay.checked = false;
         timeSyncWrap.style.opacity = '1';
         updatePauseBtnUI();
         dropZone.classList.add('empty-stage');
@@ -1898,14 +1957,10 @@
         recordBtn.disabled = true;
         renderSlotsUI();
         renderPoisUI();
-        statusText.textContent = tr().statusInit;
+        updateStatusLine();
         if (rafId) cancelAnimationFrame(rafId);
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         return;
-      }
-
-      if (active.length < 2 && inMultiDay.checked) {
-        inMultiDay.checked = false;
       }
 
       dropZone.classList.remove('empty-stage');
@@ -1918,6 +1973,19 @@
       renderPoisUI();
       startAnimation();
     }
+
+    function resetAllData() {
+      if (isRecording) return;
+      osmBlockedNotified = false;
+      pois = [];
+      nextPoiId = 1;
+      slots.length = 0;
+      slots.push(createSlot(0));
+      setPickMode(null);
+      onTracksChanged();
+    }
+
+    resetBtn.addEventListener('click', resetAllData);
 
     async function loadFilesIntoSlots(fileList, specificSlotIdx = null) {
       const rawFiles = [...fileList].filter(Boolean);
@@ -3137,11 +3205,17 @@
       const active = getActiveSlots();
       const t = tr();
       if (!active.length) {
-        statusText.textContent = t.statusInit;
+        tracksSummary.textContent = '';
+        if (mapPickMode === null && !osmBlockedNotified && !isRecording) {
+          statusText.textContent = t.statusInit;
+        }
         return;
       }
       const poiTxt = pois.length ? ` • ${pois.length} POI` : '';
-      statusText.textContent = t.statusLoaded(active.length, poiTxt, globalMaxKm.toFixed(1), isMultiDayActive());
+      tracksSummary.textContent = t.statusLoaded(active.length, poiTxt, globalMaxKm.toFixed(1), isMultiDayActive());
+      if (mapPickMode === null && !osmBlockedNotified && !isRecording) {
+        statusText.textContent = '';
+      }
     }
 
     function loop(ts) {
@@ -3197,7 +3271,7 @@
 
       if (mapPickMode === 'add') {
         addPoiItem({ name: `POI #${pois.length + 1}`, lat, lon });
-        updateStatusLine();
+        setPickMode(null);
       } else if (typeof mapPickMode === 'number') {
         const poi = pois.find((p) => p.id === mapPickMode);
         if (poi) {
@@ -3243,7 +3317,6 @@
       const active = getActiveSlots();
       if (inMultiDay.checked && active.length < 2) {
         inMultiDay.checked = false;
-        alert(tr().alertMultiDayNeedMore);
         return;
       }
       if (active.length) {
@@ -3326,6 +3399,7 @@
       isRecording = true;
       recordBtn.disabled = true;
       pauseBtn.disabled = true;
+      updateResetBtnState();
       recordBtn.textContent = t.recFetch;
       statusText.textContent = t.recPrep;
 
@@ -3362,6 +3436,7 @@
 
         recordBtn.disabled = false;
         pauseBtn.disabled = false;
+        updateResetBtnState();
         recordBtn.textContent = tr().btnGenerate;
         updateStatusLine();
         startAnimation();
