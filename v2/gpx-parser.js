@@ -1,4 +1,3 @@
-```js
 (function () {
   function lonToWorldX(lon) {
     return (lon + 180) / 360;
@@ -267,4 +266,3 @@
     parseSingleGPX
   };
 })();
-```
