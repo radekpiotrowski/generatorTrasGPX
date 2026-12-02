@@ -119,54 +119,54 @@ const DARK_MODE_STYLE = {
 
 window.MAP_PROVIDERS = {
   osm: {
-    label: { en: 'OpenStreetMap', pl: 'OpenStreetMap' },
+    label: { en: 'Classic OSM', pl: 'Klasyczna OSM' },
     attr: '© OpenStreetMap contributors',
     maxZ: 18,
     url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`
   },
-  dark_mode: {
-    label: { en: 'Dark Mode', pl: 'Dark Mode' },
-    attr: '© OpenFreeMap • OpenMapTiles • OpenStreetMap',
-    maxZ: 18,
-    isVector: true,
-    darkAttr: true,
-    style: DARK_MODE_STYLE
-  },
   ofm_bright: {
-    label: { en: 'OpenFreeMap Bright', pl: 'OpenFreeMap Bright' },
+    label: { en: 'Bright', pl: 'Jasna' },
     attr: '© OpenFreeMap • OpenMapTiles • OpenStreetMap',
     maxZ: 18,
     isVector: true,
     style: 'https://tiles.openfreemap.org/styles/bright'
   },
   protomaps_light: {
-    label: { en: 'Light Basemap Map', pl: 'Light Basemap Map' },
+    label: { en: 'Minimal', pl: 'Minimalistyczna' },
     attr: '© Protomaps • © OpenStreetMap',
     maxZ: 18,
     isVector: true,
     style: 'https://api.protomaps.com/styles/v5/light/en.json?key=e94e094e8690175a'
   },
+  dark_mode: {
+    label: { en: 'Dark', pl: 'Ciemna' },
+    attr: '© OpenFreeMap • OpenMapTiles • OpenStreetMap',
+    maxZ: 18,
+    isVector: true,
+    darkAttr: true,
+    style: DARK_MODE_STYLE
+  },
   stamen_watercolor: {
-    label: { en: 'Stamen Watercolor Map', pl: 'Stamen Watercolor Map' },
+    label: { en: 'Watercolor', pl: 'Akwarela' },
     attr: '© Stadia Maps • © Stamen Design • © OpenStreetMap',
     maxZ: 16,
     url: (z, x, y) => `https://tiles.stadiamaps.com/tiles/stamen_watercolor/${z}/${x}/${y}.jpg?api_key=e694343e-b92c-4627-a82c-2016d324d6ff`
   },
   maptiler_aquarelle: {
-    label: { en: 'Aquarelle map', pl: 'Aquarelle map' },
+    label: { en: 'Pastel', pl: 'Pastelowa' },
     attr: '© MapTiler • © OpenStreetMap',
     maxZ: 18,
     isVector: true,
     style: 'https://api.maptiler.com/maps/aquarelle-v4/style.json?key=OUqiy8SKd1Zc5OWRiihp'
   },
   cyclosm: {
-    label: { en: 'CyclOSM (Cycling)', pl: 'CyclOSM (Rowerowa)' },
+    label: { en: 'Cycling', pl: 'Rowerowa' },
     attr: '© OpenStreetMap contributors • CyclOSM',
     maxZ: 18,
     url: (z, x, y) => `https://a.tile-cyclosm.openstreetmap.fr/cyclosm/${z}/${x}/${y}.png`
   },
   opentopo: {
-    label: { en: 'OpenTopoMap', pl: 'OpenTopoMap' },
+    label: { en: 'Topo / Hiking', pl: 'Górska / Teren' },
     attr: '© OpenStreetMap contributors • OpenTopoMap',
     maxZ: 17,
     url: (z, x, y) => `https://a.tile.opentopomap.org/${z}/${x}/${y}.png`
