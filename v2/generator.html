@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>GPX Alive – GPX to Video Animation Maker</title>
+  <meta name="description" content="Free GPX to video animation maker. Upload one or many GPX tracks, add POIs and export 60 FPS videos for Reels, Shorts and YouTube. Runs in your browser." />
+  <link rel="icon" type="image/svg+xml" href="./logo.svg" />
+  <link rel="stylesheet" href="./generator.css" />
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="./maps.js"></script>
+</head>
+<body>
+
+  <!-- GÓRNA BELKA (ZAWSZE NA GÓRZE) -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="./index.html" class="brand">
+        <img src="./logo.svg" alt="GPX Alive" class="brand-logo" />
+        <span class="brand-text">
+          <strong>GPX Alive</strong>
+          <span class="brand-sub" data-i18n="appSub">– GPX to Video Animation Maker</span>
+        </span>
+      </a>
+
+      <nav class="topbar-nav" aria-label="Info navigation">
+        <button type="button" class="nav-link-btn" id="navFeaturesBtn" data-i18n="navOptions">Features</button>
+        <button type="button" class="nav-link-btn" id="navFaqBtn" data-i18n="navFaq">FAQ</button>
+      </nav>
+
+      <div class="topbar-right">
+        <a href="https://buycoffee.to/radekpiotrowski" target="_blank" rel="noopener" class="coffee-btn topbar-coffee" data-i18n="navCoffee">☕ Buy me a coffee</a>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" data-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-lang="pl">PL</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <input id="fileInput" type="file" accept=".gpx,.zip,application/gpx+xml,application/zip,application/x-zip-compressed,text/xml" multiple />
+  <input id="slotFileInput" type="file" accept=".gpx,.zip,application/gpx+xml,application/zip,application/x-zip-compressed,text/xml" multiple />
+
+  <div class="page-shell">
+    <div class="status-banner" id="statusText"></div>
+
+    <!-- STUDIO 2-KOLUMNOWE -->
+    <div class="workspace">
+
+      <!-- LEWA KOLUMNA -->
+      <div class="left-panel">
+
+        <!-- 1. TRASY GPX -->
+        <div class="card" id="tracksCard">
+          <div class="section-head">
+            <div class="section-head-left">
+              <span class="step-badge">1</span>
+              <span class="section-title" data-i18n="secTracks">GPX Tracks</span>
+              <span class="section-hint" data-i18n="secTracksHint">Drag ⋮⋮ cards to reorder</span>
+            </div>
+            <div class="section-head-actions">
+              <button type="button" class="action compact-btn reset-btn" id="resetBtn" disabled>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="3 6 5 6 21 6"></polyline>
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                  <path d="M10 11v6"></path>
+                  <path d="M14 11v6"></path>
+                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+                </svg>
+                <span data-i18n="btnReset">Reset</span>
+              </button>
+              <button type="button" class="collapse-btn" id="collapseTracksBtn" aria-expanded="true" title="Toggle section">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="tracks-summary" id="tracksSummary"></div>
+
+          <div class="collapsible-body" id="tracksCardBody">
+            <div class="slots-grid" id="slotsGrid"></div>
+          </div>
+        </div>
+
+        <!-- 2. FORMAT I OPCJE ANIMACJI -->
+        <div class="card">
+          <div class="section-head">
+            <div class="section-head-left">
+              <span class="step-badge">2</span>
+              <span class="section-title" data-i18n="secSettings">Video Format &amp; Animation</span>
+            </div>
+          </div>
+
+          <div class="aspect-row">
+            <div class="aspect-group">
+              <span class="aspect-label" data-i18n="lblFormat">Aspect:</span>
+              <div class="aspect-tiles" role="group" aria-label="Aspect ratio">
+                <button type="button" class="ratio-tile active" data-aspect="1600x900" data-i18n-title="optLand" title="16:9 (Landscape)">
+                  <svg width="24" height="20" viewBox="0 0 24 20" aria-hidden="true"><rect x="2" y="4.375" width="20" height="11.25" rx="1.8"/></svg>
+                  <span>16:9</span>
+                </button>
+                <button type="button" class="ratio-tile" data-aspect="1080x1920" data-i18n-title="optPort" title="9:16 (Reels / Shorts)">
+                  <svg width="20" height="22" viewBox="0 0 20 22" aria-hidden="true"><rect x="4.375" y="1" width="11.25" height="20" rx="1.8"/></svg>
+                  <span>9:16</span>
+                </button>
+                <button type="button" class="ratio-tile" data-aspect="1080x1080" data-i18n-title="optSq" title="1:1 (Square)">
+                  <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="1.8"/></svg>
+                  <span>1:1</span>
+                </button>
+              </div>
+            </div>
+            <label class="field"><span data-i18n="lblDur">Duration (s):</span>
+              <input id="inDuration" type="number" min="1" max="300" step="1" value="15" />
+            </label>
+          </div>
+
+          <div class="divider"></div>
+
+          <div class="inputs">
+            <label class="field" id="timeSyncWrap"><span data-i18n="lblTimeSync">Track start:</span>
+              <select id="inTimeSync">
+                <option value="clock" selected data-i18n="optClock">By clock (GPX start/end)</option>
+                <option value="relative" data-i18n="optRel">Simultaneous start</option>
+              </select>
+            </label>
+            <label class="field disabled-field" id="multiDayToggleWrap">
+              <input id="inMultiDay" type="checkbox" disabled />
+              <span data-i18n="lblMultiDay">Multi-day trip</span>
+            </label>
+            <label class="field" id="paceToggleWrap">
+              <input id="inUseGpxPace" type="checkbox" checked />
+              <span data-i18n="lblUseGpxPace">GPX pace &amp; pauses</span>
+            </label>
+            <label class="field">
+              <input id="inShowElev" type="checkbox" checked />
+              <span data-i18n="lblElev">Elevation chart</span>
+            </label>
+            <label class="field" id="hMaxToggleWrap">
+              <input id="inShowHMax" type="checkbox" checked />
+              <span data-i18n="lblHMax">Max elevation on chart</span>
+            </label>
+            <label class="field">
+              <input id="inShowLegend" type="checkbox" />
+              <span data-i18n="lblLegend">Legend</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 3. POI NA MAPIE -->
+        <div class="card">
+          <div class="section-head">
+            <div class="section-head-left">
+              <span class="step-badge">3</span>
+              <span class="section-title" data-i18n="secPois">POIs on map (optional)</span>
+            </div>
+          </div>
+          <div class="inputs">
+            <label class="field">
+              <input id="inShowPoi" type="checkbox" checked />
+              <span data-i18n="lblPois">Show POIs</span>
+            </label>
+            <label class="field">
+              <input id="inShowPoiLabels" type="checkbox" checked />
+              <span data-i18n="lblPoiLabels">POI labels</span>
+            </label>
+            <label class="field">
+              <span data-i18n="lblPoiSize">POI size:</span>
+              <input id="inPoiScale" type="range" min="0.4" max="2.5" step="0.1" value="1" />
+              <span id="poiScaleVal" style="color: var(--text); font-weight: 700; min-width: 34px;">100%</span>
+            </label>
+            <label class="field">
+              <input id="inShowPoiOnElev" type="checkbox" checked />
+              <span data-i18n="lblPoiOnElev">POI on chart</span>
+            </label>
+          </div>
+          <div class="pois-grid" id="poisGrid"></div>
+        </div>
+
+      </div>
+
+      <!-- PRAWA KOLUMNA: MAPA + STEROWANIE + PODGLĄD + EKSPORT -->
+      <div class="right-panel">
+
+        <div class="map-bar" id="mapBar">
+          <div class="map-bar-left">
+            <span class="map-bar-label" data-i18n="lblMap">Map:</span>
+            <div class="map-pills" id="mapPills" role="group" aria-label="Map style"></div>
+          </div>
+          <div class="map-pause-row">
+            <button type="button" class="action compact-btn pause-main-btn" id="pauseBtn" disabled data-i18n="btnPause">⏸ Pause</button>
+          </div>
+        </div>
+
+        <div class="stage-wrap empty-stage" id="dropZone">
+          <div id="mlMapWrap"><div id="mlMap"></div></div>
+          <canvas id="canvas" width="1600" height="900"></canvas>
+          <div class="drop-overlay" id="dropOverlay">
+            <div class="drop-box">
+              <h2 data-i18n="previewEmptyTitle">Animation preview will appear here</h2>
+              <p data-i18n-html="previewEmptySub">Upload one or more <b>.gpx</b> files or a <b>.zip</b> in Step 1 (or drag &amp; drop them here).</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="card export-card">
+          <button type="button" class="action primary export-main-btn" id="recordBtn" disabled data-i18n="btnGenerate">Generate video</button>
+        </div>
+
+      </div>
+
+    </div>
+
+    <!-- DODATKOWA SEKCJA: FUNKCJE / FAQ (OTWIERANA Z BELKI) -->
+    <section class="info-drawer hidden" id="infoDrawer" aria-live="polite">
+      <div class="info-drawer-head">
+        <h2 id="infoDrawerTitle"></h2>
+        <button type="button" class="info-close-btn" id="infoDrawerClose" aria-label="Close">×</button>
+      </div>
+      <div class="info-drawer-body" id="infoDrawerBody"></div>
+    </section>
+
+    <footer>
+      <span data-i18n="footerTxt">© GPX Alive, created by Radek Piotrowski</span>
+      <span>•</span>
+      <a href="./index.html" data-i18n="footerHome">Home</a>
+      <span>•</span>
+      <span>© OpenStreetMap contributors, OpenTopoMap, CyclOSM, Esri</span>
+    </footer>
+  </div>
+
+  <script src="./i18n.js"></script>
+  <script src="./gpx-parser.js"></script>
+  <script src="./renderer.js"></script>
+  <script src="./info-panels.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
