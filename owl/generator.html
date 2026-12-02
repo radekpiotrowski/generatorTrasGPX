@@ -145,6 +145,74 @@
       stroke-width: 1.7;
     }
 
+    .map-bar {
+      width: 100%;
+      max-width: 1260px;
+      background: rgba(19, 32, 28, 0.92);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      backdrop-filter: blur(10px);
+    }
+    .map-bar-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
+    .map-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .map-pill {
+      appearance: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+      flex-shrink: 0;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      color: #cbd5e1;
+      border-radius: 999px;
+      padding: 6px 12px 6px 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+    }
+    .map-pill:not(.active):not(:disabled):hover {
+      border-color: rgba(255, 255, 255, 0.32);
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.1);
+    }
+    .map-pill.active,
+    .map-pill.active:hover {
+      background: linear-gradient(135deg, #f97316, #ea580c);
+      border-color: #fb923c;
+      color: #ffffff;
+      box-shadow: 0 3px 10px rgba(249, 115, 22, 0.28);
+    }
+    .map-pill:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .map-pill-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.65);
+      flex-shrink: 0;
+    }
+
     .lang-switch {
       display: inline-flex;
       background: rgba(255, 255, 255, 0.06);
@@ -611,6 +679,16 @@
     @media (max-width: 640px) {
       body { padding: 10px; gap: 10px; }
       .toolbar { padding: 12px; }
+      .map-bar {
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 10px 12px;
+        gap: 6px;
+      }
+      .map-pill {
+        font-size: 11.5px;
+        padding: 6px 11px 6px 8px;
+      }
       .stage-wrap.empty-stage { min-height: 270px; }
       .drop-overlay { padding: 14px; }
       .drop-box { padding: 20px 16px; border-radius: 14px; }
@@ -667,9 +745,6 @@
 
     <div class="row">
       <div class="inputs">
-        <label class="field"><span data-i18n="lblMap">Map:</span>
-          <select id="inMapStyle"></select>
-        </label>
         <label class="field" id="timeSyncWrap"><span data-i18n="lblTimeSync">Ride timing:</span>
           <select id="inTimeSync">
             <option value="clock" selected data-i18n="optClock">By clock (GPX start/end)</option>
@@ -770,6 +845,11 @@
     </div>
   </div>
 
+  <div class="map-bar" id="mapBar">
+    <span class="map-bar-label" data-i18n="lblMap">Map:</span>
+    <div class="map-pills" id="mapPills" role="group" aria-label="Map style"></div>
+  </div>
+
   <div class="stage-wrap empty-stage" id="dropZone">
     <div id="mlMapWrap"><div id="mlMap"></div></div>
     <canvas id="canvas" width="1600" height="900"></canvas>
@@ -800,6 +880,7 @@
     const dropOverlay = document.getElementById('dropOverlay');
     const slotsGrid = document.getElementById('slotsGrid');
     const poisGrid = document.getElementById('poisGrid');
+    const mapPills = document.getElementById('mapPills');
 
     const pauseBtn = document.getElementById('pauseBtn');
     const recordBtn = document.getElementById('recordBtn');
@@ -808,7 +889,6 @@
     const tracksSummary = document.getElementById('tracksSummary');
     const aspectTiles = [...document.querySelectorAll('.ratio-tile')];
 
-    const inMapStyle = document.getElementById('inMapStyle');
     const inTimeSync = document.getElementById('inTimeSync');
     const timeSyncWrap = document.getElementById('timeSyncWrap');
     const inDuration = document.getElementById('inDuration');
@@ -834,6 +914,8 @@
         url: (z, x, y) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`
       }
     };
+
+    let currentMapStyle = Object.keys(MAP_PROVIDERS)[0] || 'osm';
 
     const I18N = {
       en: {
@@ -1103,6 +1185,10 @@
       aspectTiles.forEach((btn) => { btn.disabled = flag; });
     }
 
+    function setMapPillsDisabled(flag) {
+      mapPills.querySelectorAll('.map-pill').forEach((btn) => { btn.disabled = flag; });
+    }
+
     function rectsOverlap(a, b, gap = 3) {
       return a.x0 < b.x1 + gap && a.x1 + gap > b.x0 && a.y0 < b.y1 + gap && a.y1 + gap > b.y0;
     }
@@ -1222,20 +1308,71 @@
       pauseBtn.classList.toggle('active-mode', isPaused);
     }
 
-    function populateMapStylesSelect() {
-      const prev = inMapStyle.value || 'osm';
-      inMapStyle.innerHTML = '';
+    function getMapSwatchBackground(key, provider) {
+      if (provider?.swatch) return provider.swatch;
+      if (provider?.color) return provider.color;
+      const k = String(key).toLowerCase();
+      if (k.includes('dark') || k.includes('night')) return 'linear-gradient(135deg, #1e293b, #0f172a)';
+      if (k.includes('topo') || k.includes('hike') || k.includes('mountain')) return 'linear-gradient(135deg, #e6dec8, #a3b88c)';
+      if (k.includes('cyclo') || k.includes('bike') || k.includes('cycle')) return 'linear-gradient(135deg, #cce5ff, #9ec5e8)';
+      if (k.includes('water') || k.includes('stamen')) return 'linear-gradient(135deg, #99c9d8, #e9d9b0)';
+      if (k.includes('sat') || k.includes('esri') || k.includes('imagery')) return 'linear-gradient(135deg, #2e4a2b, #1a2e22)';
+      if (k.includes('toner') || k.includes('bw') || k.includes('gray')) return 'linear-gradient(135deg, #e2e8f0, #475569)';
+      if (k.includes('light') || k.includes('positron') || k.includes('voyager')) return 'linear-gradient(135deg, #f8fafc, #cbd5e1)';
+      if (provider?.darkAttr) return 'linear-gradient(135deg, #1e293b, #0f172a)';
+      return 'linear-gradient(135deg, #d8ead3, #f4f1ea)';
+    }
+
+    function selectMapStyle(key) {
+      if (isRecording || !MAP_PROVIDERS[key] || key === currentMapStyle) return;
+      currentMapStyle = key;
+      mapPills.querySelectorAll('.map-pill').forEach((btn) => {
+        const isActive = btn.dataset.mapKey === currentMapStyle;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+      });
+      osmBlockedNotified = false;
+      mapCacheKey = '';
+      if (getActiveSlots().length) {
+        computeOverviewCamera();
+        preloadTiles();
+        updateStatusLine();
+      } else {
+        syncVectorMapVisibility();
+      }
+    }
+
+    function populateMapStylesUI() {
       const keys = Object.keys(MAP_PROVIDERS);
+      if (!MAP_PROVIDERS[currentMapStyle]) {
+        currentMapStyle = keys[0];
+      }
+      mapPills.innerHTML = '';
       for (const key of keys) {
         const p = MAP_PROVIDERS[key];
-        const opt = document.createElement('option');
-        opt.value = key;
-        opt.textContent = typeof p.label === 'string'
+        const label = typeof p.label === 'string'
           ? p.label
           : (p.label?.[currentLang] || p.label?.en || key);
-        inMapStyle.appendChild(opt);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'map-pill' + (key === currentMapStyle ? ' active' : '');
+        btn.dataset.mapKey = key;
+        btn.disabled = isRecording;
+        btn.setAttribute('aria-pressed', key === currentMapStyle ? 'true' : 'false');
+
+        const dot = document.createElement('span');
+        dot.className = 'map-pill-dot';
+        dot.style.background = getMapSwatchBackground(key, p);
+
+        const txt = document.createElement('span');
+        txt.textContent = label;
+
+        btn.appendChild(dot);
+        btn.appendChild(txt);
+        btn.addEventListener('click', () => selectMapStyle(key));
+        mapPills.appendChild(btn);
       }
-      inMapStyle.value = MAP_PROVIDERS[prev] ? prev : keys[0];
     }
 
     function applyLanguage(lang, saveChoice = false) {
@@ -1264,7 +1401,7 @@
         if (t[key] !== undefined) el.title = t[key];
       });
 
-      populateMapStylesSelect();
+      populateMapStylesUI();
       updatePauseBtnUI();
       updateMultiDayAvailability();
       updateResetBtnState();
@@ -1354,7 +1491,7 @@
     }
 
     function syncVectorMapVisibility() {
-      const isVec = !!MAP_PROVIDERS[inMapStyle.value]?.isVector;
+      const isVec = !!MAP_PROVIDERS[currentMapStyle]?.isVector;
       mlMapWrap.style.display = isVec ? 'block' : 'none';
       if (isVec) {
         const { mapW, mapH } = getMapViewport();
@@ -1365,7 +1502,7 @@
     }
 
     function ensureVectorMap() {
-      const styleKey = inMapStyle.value;
+      const styleKey = currentMapStyle;
       const provider = MAP_PROVIDERS[styleKey];
       if (!provider?.isVector || typeof maplibregl === 'undefined') return null;
       syncVectorMapVisibility();
@@ -2282,7 +2419,7 @@
       const spanY = Math.max(1e-5, maxWy - minWy);
       const midWx = (minWx + maxWx) / 2;
       const midWy = (minWy + maxWy) / 2;
-      const maxZ = MAP_PROVIDERS[inMapStyle.value]?.maxZ ?? 18;
+      const maxZ = MAP_PROVIDERS[currentMapStyle]?.maxZ ?? 18;
 
       if (!showLegend) {
         const zx = Math.log2((mapW * 0.90) / (spanX * 256));
@@ -2561,7 +2698,7 @@
     }
 
     function getVisibleTilesForCamera(cam, mapW, mapH) {
-      const styleKey = inMapStyle.value;
+      const styleKey = currentMapStyle;
       const maxZ = MAP_PROVIDERS[styleKey].maxZ;
       const tileZ = Math.max(2, Math.min(maxZ, Math.round(cam.z)));
       const nTiles = 1 << tileZ;
@@ -2587,7 +2724,7 @@
       syncVectorMapVisibility();
       const active = getActiveSlots();
       if (!active.length) return [];
-      const provider = MAP_PROVIDERS[inMapStyle.value];
+      const provider = MAP_PROVIDERS[currentMapStyle];
 
       if (provider.isVector) {
         const m = ensureVectorMap();
@@ -2969,7 +3106,7 @@
 
       const cam = getCameraAtTime(globalT);
       lastCam = cam;
-      const styleKey = inMapStyle.value;
+      const styleKey = currentMapStyle;
       const provider = MAP_PROVIDERS[styleKey];
       const pxScale = Math.pow(2, cam.z) * 256;
 
@@ -3790,18 +3927,6 @@
       });
     });
 
-    inMapStyle.addEventListener('change', () => {
-      osmBlockedNotified = false;
-      mapCacheKey = '';
-      if (getActiveSlots().length) {
-        computeOverviewCamera();
-        preloadTiles();
-        updateStatusLine();
-      } else {
-        syncVectorMapVisibility();
-      }
-    });
-
     inDuration.addEventListener('change', () => {
       const v = parseFloat(inDuration.value);
       if (isNaN(v) || v < 1) inDuration.value = 1;
@@ -3820,6 +3945,7 @@
       recordBtn.disabled = true;
       pauseBtn.disabled = true;
       setAspectTilesDisabled(true);
+      setMapPillsDisabled(true);
       updateResetBtnState();
       recordBtn.textContent = t.recFetch;
       statusText.textContent = t.recPrep;
@@ -3868,6 +3994,7 @@
         recordBtn.disabled = false;
         pauseBtn.disabled = false;
         setAspectTilesDisabled(false);
+        setMapPillsDisabled(false);
         updateResetBtnState();
         recordBtn.textContent = tr().btnGenerate;
         updateStatusLine();
