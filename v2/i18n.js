@@ -1,4 +1,3 @@
-```js
 (function () {
   window.GPX_I18N = {
     en: {
@@ -188,4 +187,3 @@
     return langs.some((l) => String(l).toLowerCase().startsWith('pl')) ? 'pl' : 'en';
   };
 })();
-```
