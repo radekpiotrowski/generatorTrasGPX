@@ -82,6 +82,13 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
+      gap: 10px 14px;
+      width: 100%;
+    }
+    .aspect-group {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
       gap: 8px;
     }
     .aspect-label {
@@ -96,6 +103,8 @@
     }
     .ratio-tile {
       appearance: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
       border: 1px solid rgba(255, 255, 255, 0.14);
       background: rgba(255, 255, 255, 0.04);
       color: var(--muted);
@@ -113,12 +122,13 @@
       padding: 0;
       transition: all 0.15s ease;
     }
-    .ratio-tile:hover:not(:disabled) {
+    .ratio-tile:not(.active):not(:disabled):hover {
       color: #ffffff;
       border-color: rgba(255, 255, 255, 0.3);
       background: rgba(255, 255, 255, 0.08);
     }
-    .ratio-tile.active {
+    .ratio-tile.active,
+    .ratio-tile.active:hover {
       background: linear-gradient(135deg, #f97316, #ea580c);
       border-color: #fb923c;
       color: #ffffff;
@@ -209,10 +219,10 @@
       box-shadow: 0 0 0 1px #f97316;
     }
     .slot-card.empty {
-      background: rgba(34, 197, 94, 0.14);
-      border: 1px solid rgba(74, 222, 128, 0.45);
-      color: #86efac;
-      box-shadow: 0 4px 14px rgba(34, 197, 94, 0.12);
+      background: rgba(249, 115, 22, 0.14);
+      border: 1px solid rgba(251, 146, 60, 0.45);
+      color: #fdba74;
+      box-shadow: 0 4px 14px rgba(249, 115, 22, 0.12);
       align-items: center;
       text-align: center;
       padding: 12px 16px;
@@ -223,17 +233,17 @@
       transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
     }
     .slot-card.empty:hover {
-      background: rgba(34, 197, 94, 0.24);
-      border-color: #4ade80;
+      background: rgba(249, 115, 22, 0.24);
+      border-color: #fb923c;
       color: #ffffff;
       transform: translateY(-1px);
-      box-shadow: 0 6px 18px rgba(34, 197, 94, 0.24);
+      box-shadow: 0 6px 18px rgba(249, 115, 22, 0.24);
     }
 
     .add-slot-btn {
       appearance: none;
-      background: rgba(249, 115, 22, 0.12);
-      border: 1px dashed rgba(249, 115, 22, 0.55);
+      background: rgba(249, 115, 22, 0.14);
+      border: 1px solid rgba(251, 146, 60, 0.45);
       color: #fdba74;
       border-radius: 10px;
       min-height: 70px;
@@ -249,24 +259,24 @@
       transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
     }
     .add-slot-btn.gpx-add {
-      background: rgba(34, 197, 94, 0.14);
-      border: 1px solid rgba(74, 222, 128, 0.45);
-      color: #86efac;
-      box-shadow: 0 4px 14px rgba(34, 197, 94, 0.12);
+      background: rgba(249, 115, 22, 0.14);
+      border: 1px solid rgba(251, 146, 60, 0.45);
+      color: #fdba74;
+      box-shadow: 0 4px 14px rgba(249, 115, 22, 0.12);
       font-size: 12.5px;
       line-height: 1.35;
     }
     .add-slot-btn.gpx-add:hover:not(:disabled) {
-      background: rgba(34, 197, 94, 0.24);
-      border-color: #4ade80;
+      background: rgba(249, 115, 22, 0.24);
+      border-color: #fb923c;
       color: #ffffff;
       transform: translateY(-1px);
-      box-shadow: 0 6px 18px rgba(34, 197, 94, 0.24);
+      box-shadow: 0 6px 18px rgba(249, 115, 22, 0.24);
     }
     .add-slot-btn.poi-add {
       min-height: 44px;
       background: rgba(56, 189, 248, 0.1);
-      border-color: rgba(56, 189, 248, 0.45);
+      border: 1px dashed rgba(56, 189, 248, 0.45);
       color: #7dd3fc;
     }
     .add-slot-btn.poi-add:hover:not(:disabled) {
@@ -281,7 +291,7 @@
       box-shadow: 0 0 12px rgba(56, 189, 248, 0.4);
     }
     .add-slot-btn:hover:not(:disabled) {
-      background: rgba(249, 115, 22, 0.22);
+      background: rgba(249, 115, 22, 0.24);
       color: #ffffff;
       transform: translateY(-1px);
     }
@@ -404,6 +414,30 @@
       transform: scale(1.12);
     }
 
+    @keyframes unlockHighlight {
+      0% {
+        background: rgba(249, 115, 22, 0.42);
+        border-color: #fb923c;
+        color: #ffffff;
+        box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.65);
+        transform: scale(1.04);
+      }
+      45% {
+        background: rgba(249, 115, 22, 0.28);
+        border-color: #f97316;
+        color: #ffffff;
+        box-shadow: 0 0 18px 4px rgba(249, 115, 22, 0.35);
+        transform: scale(1.02);
+      }
+      100% {
+        background: rgba(255, 255, 255, 0.04);
+        border-color: rgba(255, 255, 255, 0.08);
+        color: var(--muted);
+        box-shadow: 0 0 0 0 rgba(249, 115, 22, 0);
+        transform: scale(1);
+      }
+    }
+
     label.field {
       display: flex;
       align-items: center;
@@ -424,6 +458,9 @@
     }
     label.field.disabled-field input {
       cursor: not-allowed;
+    }
+    label.field.unlock-flash {
+      animation: unlockHighlight 1.8s ease-out forwards;
     }
     label.field input[type="checkbox"] {
       accent-color: #f97316;
@@ -639,9 +676,6 @@
             <option value="relative" data-i18n="optRel">Simultaneous start (00:00)</option>
           </select>
         </label>
-        <label class="field"><span data-i18n="lblDur">Duration (s):</span>
-          <input id="inDuration" type="number" min="1" max="300" step="1" value="15" />
-        </label>
       </div>
     </div>
 
@@ -708,21 +742,26 @@
         <button class="action reset-btn" id="resetBtn" disabled data-i18n="btnReset">↺ Reset</button>
       </div>
       <div class="action-row aspect-row">
-        <span class="aspect-label" data-i18n="lblFormat">Aspect:</span>
-        <div class="aspect-tiles" role="group" aria-label="Aspect ratio">
-          <button type="button" class="ratio-tile active" data-aspect="1600x900" data-i18n-title="optLand" title="16:9 (Landscape)">
-            <svg width="24" height="20" viewBox="0 0 24 20" aria-hidden="true"><rect x="2" y="4.375" width="20" height="11.25" rx="1.8"/></svg>
-            <span>16:9</span>
-          </button>
-          <button type="button" class="ratio-tile" data-aspect="1080x1920" data-i18n-title="optPort" title="9:16 (Reels / Shorts)">
-            <svg width="20" height="22" viewBox="0 0 20 22" aria-hidden="true"><rect x="4.375" y="1" width="11.25" height="20" rx="1.8"/></svg>
-            <span>9:16</span>
-          </button>
-          <button type="button" class="ratio-tile" data-aspect="1080x1080" data-i18n-title="optSq" title="1:1 (Square)">
-            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="1.8"/></svg>
-            <span>1:1</span>
-          </button>
+        <div class="aspect-group">
+          <span class="aspect-label" data-i18n="lblFormat">Aspect:</span>
+          <div class="aspect-tiles" role="group" aria-label="Aspect ratio">
+            <button type="button" class="ratio-tile active" data-aspect="1600x900" data-i18n-title="optLand" title="16:9 (Landscape)">
+              <svg width="24" height="20" viewBox="0 0 24 20" aria-hidden="true"><rect x="2" y="4.375" width="20" height="11.25" rx="1.8"/></svg>
+              <span>16:9</span>
+            </button>
+            <button type="button" class="ratio-tile" data-aspect="1080x1920" data-i18n-title="optPort" title="9:16 (Reels / Shorts)">
+              <svg width="20" height="22" viewBox="0 0 20 22" aria-hidden="true"><rect x="4.375" y="1" width="11.25" height="20" rx="1.8"/></svg>
+              <span>9:16</span>
+            </button>
+            <button type="button" class="ratio-tile" data-aspect="1080x1080" data-i18n-title="optSq" title="1:1 (Square)">
+              <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="1.8"/></svg>
+              <span>1:1</span>
+            </button>
+          </div>
         </div>
+        <label class="field"><span data-i18n="lblDur">Duration (s):</span>
+          <input id="inDuration" type="number" min="1" max="300" step="1" value="15" />
+        </label>
       </div>
       <div class="action-row">
         <button class="action primary" id="recordBtn" disabled data-i18n="btnGenerate">Generate video</button>
@@ -1033,6 +1072,7 @@
     }
 
     function updateMultiDayAvailability() {
+      const wasDisabled = inMultiDay.disabled;
       const canMultiDay = getActiveSlots().length >= 2;
       inMultiDay.disabled = !canMultiDay;
       if (!canMultiDay && inMultiDay.checked) {
@@ -1040,7 +1080,19 @@
       }
       multiDayToggleWrap.classList.toggle('disabled-field', !canMultiDay);
       multiDayToggleWrap.title = canMultiDay ? '' : tr().alertMultiDayNeedMore;
+
+      if (wasDisabled && canMultiDay) {
+        multiDayToggleWrap.classList.remove('unlock-flash');
+        void multiDayToggleWrap.offsetWidth;
+        multiDayToggleWrap.classList.add('unlock-flash');
+      } else if (!canMultiDay) {
+        multiDayToggleWrap.classList.remove('unlock-flash');
+      }
     }
+
+    multiDayToggleWrap.addEventListener('animationend', () => {
+      multiDayToggleWrap.classList.remove('unlock-flash');
+    });
 
     function updateResetBtnState() {
       const hasAnyData = getActiveSlots().length > 0 || pois.length > 0;
