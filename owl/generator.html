@@ -993,6 +993,9 @@
     let lastCam = { wx: 0.5, wy: 0.5, z: 6 };
     const tileCache = new Map();
     let loadedTilesVersion = 0;
+    const MAX_CONCURRENT_TILES = 6;
+    let activeTileFetches = 0;
+    const tileFetchQueue = [];
     let osmBlockedNotified = false;
     let mlMap = null;
     let mlReady = false;
@@ -2276,6 +2279,49 @@
       overviewCam = camA.z >= camB.z ? camA : camB;
     }
 
+    function scheduleTileQueue() {
+      while (activeTileFetches < MAX_CONCURRENT_TILES && tileFetchQueue.length > 0) {
+        const job = tileFetchQueue.shift();
+        activeTileFetches++;
+        job().finally(() => {
+          activeTileFetches--;
+          scheduleTileQueue();
+        });
+      }
+    }
+
+    function enqueueTileJob(job) {
+      tileFetchQueue.push(job);
+      scheduleTileQueue();
+    }
+
+    function sleep(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    async function blobToDrawableImage(blob) {
+      if (typeof createImageBitmap === 'function') {
+        try {
+          return await createImageBitmap(blob);
+        } catch {}
+      }
+      const objUrl = URL.createObjectURL(blob);
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = () => {
+          URL.revokeObjectURL(objUrl);
+          reject(new Error('Image decode error'));
+        };
+        img.src = objUrl;
+      });
+      if (img.decode) {
+        try { await img.decode(); } catch {}
+      }
+      return img;
+    }
+
     function requestTile(styleKey, z, tx, ty, isOverlay = false) {
       const maxTile = 1 << z;
       if (ty < 0 || ty >= maxTile) return null;
@@ -2289,32 +2335,177 @@
       const urlFn = isOverlay ? provider.overlayUrl : provider.url;
       if (!urlFn) return null;
 
+      const url = urlFn(z, wx, ty);
       const entry = { img: null, status: 'loading', promise: null };
+
       entry.promise = new Promise((resolve) => {
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.referrerPolicy = 'strict-origin-when-cross-origin';
-        img.onload = async () => {
-          if (!isOverlay && styleKey === 'osm' && isOsmBlockedTile(img)) {
-            if (!osmBlockedNotified) {
-              osmBlockedNotified = true;
-              statusText.textContent = tr().statusOsmBlocked;
+        enqueueTileJob(async () => {
+          const retryDelays = [400, 1000];
+          try {
+            for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+              try {
+                const res = await fetch(url, {
+                  mode: 'cors',
+                  credentials: 'omit',
+                  referrerPolicy: 'strict-origin-when-cross-origin'
+                });
+
+                if (res.status === 404) {
+                  entry.status = 'error';
+                  loadedTilesVersion++;
+                  return;
+                }
+
+                if (res.status === 429 || res.status >= 500) {
+                  if (attempt < retryDelays.length) {
+                    await sleep(retryDelays[attempt]);
+                    continue;
+                  }
+                  entry.status = 'error';
+                  loadedTilesVersion++;
+                  return;
+                }
+
+                if (!res.ok) {
+                  const ct = (res.headers.get('content-type') || '').toLowerCase();
+                  if (!isOverlay && styleKey === 'osm' && ct.includes('image/')) {
+                    const blob = await res.blob();
+                    if (blob && blob.size > 0) {
+                      const img = await blobToDrawableImage(blob);
+                      if (isOsmBlockedTile(img) && !osmBlockedNotified) {
+                        osmBlockedNotified = true;
+                        statusText.textContent = tr().statusOsmBlocked;
+                      }
+                      entry.img = img;
+                      entry.status = 'ok';
+                      loadedTilesVersion++;
+                      return;
+                    }
+                  }
+                  entry.status = 'error';
+                  loadedTilesVersion++;
+                  return;
+                }
+
+                const blob = await res.blob();
+                if (!blob || blob.size === 0) {
+                  if (attempt < retryDelays.length) {
+                    await sleep(retryDelays[attempt]);
+                    continue;
+                  }
+                  entry.status = 'error';
+                  loadedTilesVersion++;
+                  return;
+                }
+
+                const img = await blobToDrawableImage(blob);
+                if (!isOverlay && styleKey === 'osm' && isOsmBlockedTile(img)) {
+                  if (!osmBlockedNotified) {
+                    osmBlockedNotified = true;
+                    statusText.textContent = tr().statusOsmBlocked;
+                  }
+                }
+                entry.img = img;
+                entry.status = 'ok';
+                loadedTilesVersion++;
+                return;
+              } catch {
+                if (attempt < retryDelays.length) {
+                  await sleep(retryDelays[attempt]);
+                  continue;
+                }
+                entry.status = 'error';
+                loadedTilesVersion++;
+                return;
+              }
             }
+          } finally {
+            resolve(entry);
           }
-          if (img.decode) {
-            try { await img.decode(); } catch {}
-          }
-          entry.img = img;
-          entry.status = 'ok';
-          loadedTilesVersion++;
-          resolve(entry);
-        };
-        img.onerror = () => { entry.status = 'error'; resolve(entry); };
-        img.src = urlFn(z, wx, ty);
+        });
       });
 
       tileCache.set(key, entry);
       return entry;
+    }
+
+    function findLoadedParentTile(styleKey, tileZ, tx, ty, isOverlay = false) {
+      const maxZTiles = 1 << tileZ;
+      const wrappedTx = ((tx % maxZTiles) + maxZTiles) % maxZTiles;
+      for (let pz = tileZ - 1; pz >= 2; pz--) {
+        const scale = 1 << (tileZ - pz);
+        const ptx = Math.floor(wrappedTx / scale);
+        const pty = Math.floor(ty / scale);
+        const maxPTiles = 1 << pz;
+        const wrappedPtx = ((ptx % maxPTiles) + maxPTiles) % maxPTiles;
+        if (pty < 0 || pty >= maxPTiles) continue;
+
+        const pKey = `${styleKey}${isOverlay ? '_ov' : ''}/${pz}/${wrappedPtx}/${pty}`;
+        const pEntry = tileCache.get(pKey);
+        if (pEntry && pEntry.status === 'ok' && pEntry.img) {
+          const imgW = pEntry.img.naturalWidth || pEntry.img.width || 256;
+          const imgH = pEntry.img.naturalHeight || pEntry.img.height || 256;
+          const subSizeW = imgW / scale;
+          const subSizeH = imgH / scale;
+          const srcX = (wrappedTx % scale) * subSizeW;
+          const srcY = (ty % scale) * subSizeH;
+          return { entry: pEntry, srcX, srcY, subSizeW, subSizeH, pz };
+        }
+      }
+      return null;
+    }
+
+    function triggerParentTileFetch(styleKey, tileZ, tx, ty, isOverlay = false) {
+      const maxZTiles = 1 << tileZ;
+      const wrappedTx = ((tx % maxZTiles) + maxZTiles) % maxZTiles;
+      for (let pz = tileZ - 1; pz >= 2; pz--) {
+        const scale = 1 << (tileZ - pz);
+        const ptx = Math.floor(wrappedTx / scale);
+        const pty = Math.floor(ty / scale);
+        const maxPTiles = 1 << pz;
+        const wrappedPtx = ((ptx % maxPTiles) + maxPTiles) % maxPTiles;
+        if (pty < 0 || pty >= maxPTiles) continue;
+
+        const pKey = `${styleKey}${isOverlay ? '_ov' : ''}/${pz}/${wrappedPtx}/${pty}`;
+        const existing = tileCache.get(pKey);
+        if (!existing) {
+          requestTile(styleKey, pz, wrappedPtx, pty, isOverlay);
+          return;
+        }
+        if (existing.status === 'ok' || existing.status === 'loading') {
+          return;
+        }
+      }
+    }
+
+    async function ensureTileWithFallback(styleKey, tileZ, tx, ty, isOverlay = false) {
+      const maxZTiles = 1 << tileZ;
+      const wrappedTx = ((tx % maxZTiles) + maxZTiles) % maxZTiles;
+      if (ty < 0 || ty >= maxZTiles) return null;
+
+      const entry = requestTile(styleKey, tileZ, wrappedTx, ty, isOverlay);
+      if (!entry) return null;
+      if (entry.status === 'loading' && entry.promise) {
+        await entry.promise;
+      }
+      if (entry.status === 'ok') return entry;
+
+      for (let pz = tileZ - 1; pz >= 2; pz--) {
+        const scale = 1 << (tileZ - pz);
+        const ptx = Math.floor(wrappedTx / scale);
+        const pty = Math.floor(ty / scale);
+        const maxPTiles = 1 << pz;
+        const wrappedPtx = ((ptx % maxPTiles) + maxPTiles) % maxPTiles;
+        if (pty < 0 || pty >= maxPTiles) continue;
+
+        const pEntry = requestTile(styleKey, pz, wrappedPtx, pty, isOverlay);
+        if (!pEntry) continue;
+        if (pEntry.status === 'loading' && pEntry.promise) {
+          await pEntry.promise;
+        }
+        if (pEntry.status === 'ok') return pEntry;
+      }
+      return null;
     }
 
     function getVisibleTilesForCamera(cam, mapW, mapH) {
@@ -2365,14 +2556,14 @@
       const cams = [overviewCam, getCameraAtTime(0.5)];
       for (const cam of cams) {
         for (const t of getVisibleTilesForCamera(cam, mapW, mapH)) {
-          const id = `${t.styleKey}/${t.tileZ}/${t.tx}/${t.ty}`;
+          const maxZTiles = 1 << t.tileZ;
+          const wrappedTx = ((t.tx % maxZTiles) + maxZTiles) % maxZTiles;
+          const id = `${t.styleKey}/${t.tileZ}/${wrappedTx}/${t.ty}`;
           if (seen.has(id)) continue;
           seen.add(id);
-          const entry = requestTile(t.styleKey, t.tileZ, t.tx, t.ty, false);
-          if (entry && entry.status === 'loading') promises.push(entry.promise);
+          promises.push(ensureTileWithFallback(t.styleKey, t.tileZ, wrappedTx, t.ty, false));
           if (provider.overlayUrl) {
-            const ov = requestTile(t.styleKey, t.tileZ, t.tx, t.ty, true);
-            if (ov && ov.status === 'loading') promises.push(ov.promise);
+            promises.push(ensureTileWithFallback(t.styleKey, t.tileZ, wrappedTx, t.ty, true));
           }
         }
       }
@@ -2766,23 +2957,56 @@
             const entry = requestTile(t.styleKey, t.tileZ, t.tx, t.ty, false);
             const sx = mapW / 2 + (t.tx / nTiles - cam.wx) * pxScale;
             const sy = mapH / 2 + (t.ty / nTiles - cam.wy) * pxScale;
+
+            const drawOverlayForTile = () => {
+              if (!provider.overlayUrl) return;
+              const ov = requestTile(t.styleKey, t.tileZ, t.tx, t.ty, true);
+              if (ov && ov.status === 'ok' && ov.img) {
+                mapCacheCtx.save();
+                mapCacheCtx.globalCompositeOperation = 'multiply';
+                mapCacheCtx.globalAlpha = 0.72;
+                mapCacheCtx.drawImage(ov.img, sx, sy, tileScreenSize + 0.7, tileScreenSize + 0.7);
+                mapCacheCtx.restore();
+                return;
+              }
+              if (ov && ov.status === 'error') {
+                triggerParentTileFetch(t.styleKey, t.tileZ, t.tx, t.ty, true);
+              }
+              const ovParent = findLoadedParentTile(t.styleKey, t.tileZ, t.tx, t.ty, true);
+              if (ovParent) {
+                mapCacheCtx.save();
+                mapCacheCtx.globalCompositeOperation = 'multiply';
+                mapCacheCtx.globalAlpha = 0.72;
+                mapCacheCtx.drawImage(
+                  ovParent.entry.img,
+                  ovParent.srcX, ovParent.srcY, ovParent.subSizeW, ovParent.subSizeH,
+                  sx, sy, tileScreenSize + 0.7, tileScreenSize + 0.7
+                );
+                mapCacheCtx.restore();
+              }
+            };
+
             if (entry && entry.status === 'ok' && entry.img) {
               mapCacheCtx.drawImage(entry.img, sx, sy, tileScreenSize + 0.7, tileScreenSize + 0.7);
-              if (provider.overlayUrl) {
-                const ov = requestTile(t.styleKey, t.tileZ, t.tx, t.ty, true);
-                if (ov && ov.status === 'ok' && ov.img) {
-                  mapCacheCtx.save();
-                  mapCacheCtx.globalCompositeOperation = 'multiply';
-                  mapCacheCtx.globalAlpha = 0.72;
-                  mapCacheCtx.drawImage(ov.img, sx, sy, tileScreenSize + 0.7, tileScreenSize + 0.7);
-                  mapCacheCtx.restore();
-                }
-              }
+              drawOverlayForTile();
             } else {
-              mapCacheCtx.fillStyle = '#182622';
-              mapCacheCtx.fillRect(sx, sy, tileScreenSize + 0.5, tileScreenSize + 0.5);
-              mapCacheCtx.strokeStyle = 'rgba(255,255,255,0.04)';
-              mapCacheCtx.strokeRect(sx, sy, tileScreenSize, tileScreenSize);
+              if (entry && entry.status === 'error') {
+                triggerParentTileFetch(t.styleKey, t.tileZ, t.tx, t.ty, false);
+              }
+              const parent = findLoadedParentTile(t.styleKey, t.tileZ, t.tx, t.ty, false);
+              if (parent) {
+                mapCacheCtx.drawImage(
+                  parent.entry.img,
+                  parent.srcX, parent.srcY, parent.subSizeW, parent.subSizeH,
+                  sx, sy, tileScreenSize + 0.7, tileScreenSize + 0.7
+                );
+                drawOverlayForTile();
+              } else {
+                mapCacheCtx.fillStyle = '#182622';
+                mapCacheCtx.fillRect(sx, sy, tileScreenSize + 0.5, tileScreenSize + 0.5);
+                mapCacheCtx.strokeStyle = 'rgba(255,255,255,0.04)';
+                mapCacheCtx.strokeRect(sx, sy, tileScreenSize, tileScreenSize);
+              }
             }
           }
           mapCacheKey = key;
@@ -3550,7 +3774,7 @@
 
       await Promise.race([
         preloadTiles(),
-        new Promise((res) => setTimeout(res, 6000))
+        new Promise((res) => setTimeout(res, 8000))
       ]);
 
       if (rafId) cancelAnimationFrame(rafId);
