@@ -1,4 +1,3 @@
-```js
 (function () {
   const {
     lonToWorldX,
@@ -1263,4 +1262,3 @@
   syncUiFlagsToState();
   applyLanguage(currentLang, false);
 })();
-```
