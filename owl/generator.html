@@ -992,6 +992,7 @@
     let overviewCam = { wx: 0.5, wy: 0.5, z: 6 };
     let lastCam = { wx: 0.5, wy: 0.5, z: 6 };
     const tileCache = new Map();
+    let loadedTilesVersion = 0;
     let osmBlockedNotified = false;
     let mlMap = null;
     let mlReady = false;
@@ -1000,12 +1001,19 @@
     let startTime = null;
     let rafId = null;
     let isRecording = false;
+    let recRecorder = null;
+    let recStopScheduled = false;
+    let recLastPct = -1;
     let isPaused = false;
     let pausedElapsed = 0;
     let lastElapsed = 0;
 
     let cachedWmCanvas = null;
     let cachedWmH = 0;
+
+    const mapCacheCanvas = document.createElement('canvas');
+    const mapCacheCtx = mapCacheCanvas.getContext('2d');
+    let mapCacheKey = '';
 
     const dotLayer = document.createElement('canvas');
     dotLayer.width = 96;
@@ -2037,6 +2045,7 @@
 
     function onTracksChanged() {
       const active = getActiveSlots();
+      mapCacheKey = '';
 
       if (active.length === 0) {
         pois = [];
@@ -2285,15 +2294,19 @@
         const img = new Image();
         img.crossOrigin = 'anonymous';
         img.referrerPolicy = 'strict-origin-when-cross-origin';
-        img.onload = () => {
+        img.onload = async () => {
           if (!isOverlay && styleKey === 'osm' && isOsmBlockedTile(img)) {
             if (!osmBlockedNotified) {
               osmBlockedNotified = true;
               statusText.textContent = tr().statusOsmBlocked;
             }
           }
+          if (img.decode) {
+            try { await img.decode(); } catch {}
+          }
           entry.img = img;
           entry.status = 'ok';
+          loadedTilesVersion++;
           resolve(entry);
         };
         img.onerror = () => { entry.status = 'error'; resolve(entry); };
@@ -2348,12 +2361,19 @@
 
       const { mapW, mapH } = getMapViewport();
       const promises = [];
-      for (const t of getVisibleTilesForCamera(overviewCam, mapW, mapH)) {
-        const entry = requestTile(t.styleKey, t.tileZ, t.tx, t.ty, false);
-        if (entry && entry.status === 'loading') promises.push(entry.promise);
-        if (provider.overlayUrl) {
-          const ov = requestTile(t.styleKey, t.tileZ, t.tx, t.ty, true);
-          if (ov && ov.status === 'loading') promises.push(ov.promise);
+      const seen = new Set();
+      const cams = [overviewCam, getCameraAtTime(0.5)];
+      for (const cam of cams) {
+        for (const t of getVisibleTilesForCamera(cam, mapW, mapH)) {
+          const id = `${t.styleKey}/${t.tileZ}/${t.tx}/${t.ty}`;
+          if (seen.has(id)) continue;
+          seen.add(id);
+          const entry = requestTile(t.styleKey, t.tileZ, t.tx, t.ty, false);
+          if (entry && entry.status === 'loading') promises.push(entry.promise);
+          if (provider.overlayUrl) {
+            const ov = requestTile(t.styleKey, t.tileZ, t.tx, t.ty, true);
+            if (ov && ov.status === 'loading') promises.push(ov.promise);
+          }
         }
       }
       return Promise.all(promises);
@@ -2531,8 +2551,6 @@
       const outline = poi.color.key === 'white' ? '#111827' : '#ffffff';
 
       ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.5)';
-      ctx.shadowBlur = 8;
       ctx.fillStyle = hex;
       ctx.strokeStyle = outline;
       ctx.lineWidth = Math.max(1.5, 2 * Math.sqrt(poiScale));
@@ -2545,7 +2563,6 @@
         ctx.lineTo(x - r * 1.15, y);
         ctx.closePath();
         ctx.fill();
-        ctx.shadowBlur = 0;
         ctx.stroke();
       } else if (poi.icon === 'pin') {
         const pr = r * 1.05;
@@ -2554,14 +2571,12 @@
         ctx.lineTo(x, y);
         ctx.closePath();
         ctx.fill();
-        ctx.shadowBlur = 0;
         ctx.stroke();
         ctx.fillStyle = outline;
         ctx.beginPath();
         ctx.arc(x, y - pr * 1.2, pr * 0.34, 0, Math.PI * 2);
         ctx.fill();
       } else if (poi.icon === 'flag') {
-        ctx.shadowBlur = 0;
         ctx.strokeStyle = outline;
         ctx.lineWidth = Math.max(1.6, 2.4 * Math.sqrt(poiScale));
         ctx.beginPath();
@@ -2584,7 +2599,6 @@
         ctx.strokeStyle = hex;
         ctx.lineWidth = Math.max(1.6, 2.4 * Math.sqrt(poiScale));
         ctx.stroke();
-        ctx.shadowBlur = 0;
         ctx.strokeStyle = outline;
         ctx.lineWidth = Math.max(1.2, 1.4 * Math.sqrt(poiScale));
         ctx.beginPath();
@@ -2601,7 +2615,6 @@
         ctx.beginPath();
         ctx.arc(x, y, r * 0.85, 0, Math.PI * 2);
         ctx.fill();
-        ctx.shadowBlur = 0;
         ctx.stroke();
       }
 
@@ -2672,13 +2685,15 @@
     function drawPin(x, y, unitSize, colorHex, label) {
       const r = label ? unitSize * 0.0085 : unitSize * 0.0065;
       ctx.save();
-      ctx.shadowColor = 'rgba(0,0,0,0.45)';
-      ctx.shadowBlur = 6;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+      ctx.beginPath();
+      ctx.arc(x, y, r + 2.2, 0, Math.PI * 2);
+      ctx.fill();
+
       ctx.fillStyle = colorHex;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
-      ctx.shadowBlur = 0;
       ctx.lineWidth = 1.8;
       ctx.strokeStyle = '#ffffff';
       ctx.stroke();
@@ -2735,34 +2750,44 @@
           } catch {}
         }
       } else {
-        const tileZ = Math.max(2, Math.min(provider.maxZ, Math.round(cam.z)));
-        const nTiles = 1 << tileZ;
-        const tileScreenSize = Math.pow(2, cam.z - tileZ) * 256;
-        const tiles = getVisibleTilesForCamera(cam, mapW, mapH);
-
-        for (const t of tiles) {
-          const entry = requestTile(t.styleKey, t.tileZ, t.tx, t.ty, false);
-          const sx = mapW / 2 + (t.tx / nTiles - cam.wx) * pxScale;
-          const sy = mapY + mapH / 2 + (t.ty / nTiles - cam.wy) * pxScale;
-          if (entry && entry.status === 'ok' && entry.img) {
-            ctx.drawImage(entry.img, sx, sy, tileScreenSize + 0.7, tileScreenSize + 0.7);
-            if (provider.overlayUrl) {
-              const ov = requestTile(t.styleKey, t.tileZ, t.tx, t.ty, true);
-              if (ov && ov.status === 'ok' && ov.img) {
-                ctx.save();
-                ctx.globalCompositeOperation = 'multiply';
-                ctx.globalAlpha = 0.72;
-                ctx.drawImage(ov.img, sx, sy, tileScreenSize + 0.7, tileScreenSize + 0.7);
-                ctx.restore();
-              }
-            }
-          } else {
-            ctx.fillStyle = '#182622';
-            ctx.fillRect(sx, sy, tileScreenSize + 0.5, tileScreenSize + 0.5);
-            ctx.strokeStyle = 'rgba(255,255,255,0.04)';
-            ctx.strokeRect(sx, sy, tileScreenSize, tileScreenSize);
+        const key = `${styleKey}|${mapW}|${mapH}|${cam.wx.toFixed(7)}|${cam.wy.toFixed(7)}|${cam.z.toFixed(5)}|${loadedTilesVersion}`;
+        if (mapCacheKey !== key) {
+          if (mapCacheCanvas.width !== mapW || mapCacheCanvas.height !== mapH) {
+            mapCacheCanvas.width = mapW;
+            mapCacheCanvas.height = mapH;
           }
+          const tileZ = Math.max(2, Math.min(provider.maxZ, Math.round(cam.z)));
+          const nTiles = 1 << tileZ;
+          const tileScreenSize = Math.pow(2, cam.z - tileZ) * 256;
+          const tiles = getVisibleTilesForCamera(cam, mapW, mapH);
+
+          mapCacheCtx.clearRect(0, 0, mapW, mapH);
+          for (const t of tiles) {
+            const entry = requestTile(t.styleKey, t.tileZ, t.tx, t.ty, false);
+            const sx = mapW / 2 + (t.tx / nTiles - cam.wx) * pxScale;
+            const sy = mapH / 2 + (t.ty / nTiles - cam.wy) * pxScale;
+            if (entry && entry.status === 'ok' && entry.img) {
+              mapCacheCtx.drawImage(entry.img, sx, sy, tileScreenSize + 0.7, tileScreenSize + 0.7);
+              if (provider.overlayUrl) {
+                const ov = requestTile(t.styleKey, t.tileZ, t.tx, t.ty, true);
+                if (ov && ov.status === 'ok' && ov.img) {
+                  mapCacheCtx.save();
+                  mapCacheCtx.globalCompositeOperation = 'multiply';
+                  mapCacheCtx.globalAlpha = 0.72;
+                  mapCacheCtx.drawImage(ov.img, sx, sy, tileScreenSize + 0.7, tileScreenSize + 0.7);
+                  mapCacheCtx.restore();
+                }
+              }
+            } else {
+              mapCacheCtx.fillStyle = '#182622';
+              mapCacheCtx.fillRect(sx, sy, tileScreenSize + 0.5, tileScreenSize + 0.5);
+              mapCacheCtx.strokeStyle = 'rgba(255,255,255,0.04)';
+              mapCacheCtx.strokeRect(sx, sy, tileScreenSize, tileScreenSize);
+            }
+          }
+          mapCacheKey = key;
         }
+        ctx.drawImage(mapCacheCanvas, 0, mapY);
       }
 
       const states = active.map((slot) => ({
@@ -2784,10 +2809,6 @@
           ctx.save();
           ctx.lineCap = 'round';
           ctx.lineJoin = 'round';
-          ctx.shadowColor = col.hex;
-          ctx.shadowBlur = 10;
-          ctx.strokeStyle = col.hex;
-          ctx.lineWidth = unitSize * 0.0036;
           ctx.beginPath();
           const p0 = worldToScreen(trk.pts[0].wx, trk.pts[0].wy);
           ctx.moveTo(p0.x, p0.y);
@@ -2797,9 +2818,16 @@
           }
           const curSp = worldToScreen(st.wx, st.wy);
           ctx.lineTo(curSp.x, curSp.y);
+
+          ctx.globalAlpha = 0.28;
+          ctx.strokeStyle = col.hex;
+          ctx.lineWidth = unitSize * 0.0072;
           ctx.stroke();
 
-          ctx.shadowBlur = 0;
+          ctx.globalAlpha = 1;
+          ctx.lineWidth = unitSize * 0.0036;
+          ctx.stroke();
+
           ctx.strokeStyle = col.core;
           ctx.lineWidth = unitSize * 0.0012;
           ctx.stroke();
@@ -3321,7 +3349,18 @@
       const dur = getDurationMs();
       let elapsed;
       if (isRecording) {
-        elapsed = Math.min(dur, ts - startTime);
+        const rawElapsed = Math.max(0, performance.now() - startTime);
+        elapsed = Math.min(dur, rawElapsed);
+        const pct = Math.min(100, Math.round((elapsed / dur) * 100));
+        if (pct !== recLastPct) {
+          recLastPct = pct;
+          recordBtn.textContent = tr().recProg(pct);
+          statusText.textContent = tr().recStatus(pct);
+        }
+        if (rawElapsed >= dur + 450 && !recStopScheduled && recRecorder && recRecorder.state === 'recording') {
+          recStopScheduled = true;
+          recRecorder.stop();
+        }
       } else if (isPaused) {
         elapsed = pausedElapsed;
       } else {
@@ -3464,6 +3503,7 @@
         const [w, h] = val.split('x').map(Number);
         canvas.width = w;
         canvas.height = h;
+        mapCacheKey = '';
         if (getActiveSlots().length) {
           computeOverviewCamera();
           preloadTiles();
@@ -3476,6 +3516,7 @@
 
     inMapStyle.addEventListener('change', () => {
       osmBlockedNotified = false;
+      mapCacheKey = '';
       if (getActiveSlots().length) {
         computeOverviewCamera();
         preloadTiles();
@@ -3509,10 +3550,15 @@
 
       await Promise.race([
         preloadTiles(),
-        new Promise((res) => setTimeout(res, 3500))
+        new Promise((res) => setTimeout(res, 6000))
       ]);
 
-      const dur = getDurationMs();
+      if (rafId) cancelAnimationFrame(rafId);
+      pausedElapsed = 0;
+      lastElapsed = 0;
+      renderFrame(0);
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+
       const mimeCandidates = [
         'video/mp4;codecs=avc1',
         'video/mp4',
@@ -3526,10 +3572,15 @@
       const stream = canvas.captureStream(60);
       const recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 7000000 } : {});
       const chunks = [];
+      recRecorder = recorder;
+      recStopScheduled = false;
+      recLastPct = -1;
 
       recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
       recorder.onstop = () => {
         isRecording = false;
+        recRecorder = null;
+        recStopScheduled = false;
         const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -3547,20 +3598,9 @@
         startAnimation();
       };
 
-      startAnimation();
       recorder.start();
-
-      const t0 = performance.now();
-      const progressTimer = setInterval(() => {
-        const pct = Math.min(100, Math.round(((performance.now() - t0) / dur) * 100));
-        recordBtn.textContent = tr().recProg(pct);
-        statusText.textContent = tr().recStatus(pct);
-      }, 200);
-
-      setTimeout(() => {
-        clearInterval(progressTimer);
-        if (recorder.state === 'recording') recorder.stop();
-      }, dur + 500);
+      startTime = performance.now();
+      rafId = requestAnimationFrame(loop);
     });
 
     applyLanguage(currentLang, false);
