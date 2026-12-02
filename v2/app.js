@@ -24,6 +24,8 @@
 
   const tracksCard = document.getElementById('tracksCard');
   const collapseTracksBtn = document.getElementById('collapseTracksBtn');
+  const poisCard = document.getElementById('poisCard');
+  const collapsePoisBtn = document.getElementById('collapsePoisBtn');
   const pauseBtn = document.getElementById('pauseBtn');
   const recordBtn = document.getElementById('recordBtn');
   const resetBtn = document.getElementById('resetBtn');
@@ -78,7 +80,6 @@
     { key: 'white', name: 'White / Biały', hex: '#ffffff', core: '#e2e8f0' }
   ];
 
-  // Pinezka jako pierwsza na liście i domyślny styl
   const POI_ICON_KEYS = ['pin', 'diamond', 'flag', 'target', 'dot'];
 
   function createSlot(idx) {
@@ -164,36 +165,42 @@
     appState.ui.showPoiOnElev = inShowPoiOnElev.checked;
   }
 
-  // Zwijanie / rozwijanie sekcji Trasy GPX
+  // Zwijanie / rozwijanie sekcji Trasy GPX oraz sekcji POI
   collapseTracksBtn.addEventListener('click', () => {
     const collapsed = tracksCard.classList.toggle('collapsed');
     collapseTracksBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
   });
 
+  collapsePoisBtn.addEventListener('click', () => {
+    const collapsed = poisCard.classList.toggle('collapsed');
+    collapsePoisBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  });
+
   function updateMultiDayAndTimeSyncUI() {
     const wasDisabled = inMultiDay.disabled;
-    const canMultiDay = getActiveSlots().length >= 2;
-    inMultiDay.disabled = !canMultiDay;
-    if (!canMultiDay && inMultiDay.checked) {
+    const canMulti = getActiveSlots().length >= 2;
+
+    inMultiDay.disabled = !canMulti;
+    if (!canMulti && inMultiDay.checked) {
       inMultiDay.checked = false;
     }
 
-    multiDayToggleWrap.classList.toggle('disabled-field', !canMultiDay);
-    multiDayToggleWrap.classList.toggle('available-glow', canMultiDay);
-    multiDayToggleWrap.title = canMultiDay ? '' : tr().alertMultiDayNeedMore;
+    multiDayToggleWrap.classList.toggle('disabled-field', !canMulti);
+    multiDayToggleWrap.classList.toggle('available-glow', canMulti);
+    multiDayToggleWrap.title = canMulti ? '' : tr().alertMultiDayNeedMore;
 
-    if (wasDisabled && canMultiDay) {
+    if (wasDisabled && canMulti) {
       multiDayToggleWrap.classList.remove('unlock-flash');
       void multiDayToggleWrap.offsetWidth;
       multiDayToggleWrap.classList.add('unlock-flash');
-    } else if (!canMultiDay) {
+    } else if (!canMulti) {
       multiDayToggleWrap.classList.remove('unlock-flash');
     }
 
-    // Zablokowanie wyboru listy "Start tracków" gdy aktywny Trip wielodniowy
-    const multiDay = isMultiDayActive();
-    inTimeSync.disabled = multiDay;
-    timeSyncWrap.classList.toggle('disabled-field', multiDay);
+    // "Start tracków:" dostępne zawsze przy >= 2 GPX, także gdy aktywny "Trip wielodniowy"
+    inTimeSync.disabled = !canMulti;
+    timeSyncWrap.classList.toggle('disabled-field', !canMulti);
+    timeSyncWrap.title = canMulti ? '' : tr().alertMultiDayNeedMore;
   }
 
   multiDayToggleWrap.addEventListener('animationend', () => {
@@ -410,7 +417,9 @@
     }
 
     if (multiDay) {
-      appState.useClockLabels = 'multiDay';
+      appState.useClockLabels = (inTimeSync.value === 'clock' && active.some((s) => s.track.hasRealTime))
+        ? 'multiDayClock'
+        : 'multiDay';
       let accMs = 0;
       let accKm = 0;
       for (const s of active) {
