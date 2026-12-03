@@ -197,7 +197,6 @@
       multiDayToggleWrap.classList.remove('unlock-flash');
     }
 
-    // "Start tracków:" dostępne zawsze przy >= 2 GPX, także gdy aktywny "Trip wielodniowy"
     inTimeSync.disabled = !canMulti;
     timeSyncWrap.classList.toggle('disabled-field', !canMulti);
     timeSyncWrap.title = canMulti ? '' : tr().alertMultiDayNeedMore;
@@ -921,6 +920,11 @@
     slots.length = 0;
     slots.push(createSlot(0));
     setPickMode(null);
+
+    // Rozwiń sekcję Trasy GPX po użyciu RESET, jeśli była zwinięta
+    tracksCard.classList.remove('collapsed');
+    collapseTracksBtn.setAttribute('aria-expanded', 'true');
+
     onTracksChanged();
   }
 
