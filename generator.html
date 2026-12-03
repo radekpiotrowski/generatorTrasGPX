@@ -15,22 +15,32 @@
 <body>
 
   <!-- GÓRNA BELKA (ZAWSZE NA GÓRZE) -->
-  <header class="topbar">
-    <div class="topbar-inner">
+  <header>
+    <div class="container nav">
       <a href="./index.html" class="brand">
-        <img src="./logo.svg" alt="GPX Alive" class="brand-logo" />
-        <span class="brand-text">
-          <strong>GPX Alive</strong>
-          <span class="brand-sub" data-i18n="appSub">– GPX to Video Animation Maker</span>
-        </span>
+        <div class="brand-badge">
+          <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="GPX Alive logo - GPX to video animation maker">
+            <defs>
+              <linearGradient id="navLogoGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#fb923c" />
+                <stop offset="100%" stop-color="#ea580c" />
+              </linearGradient>
+            </defs>
+            <rect width="64" height="64" rx="16" fill="url(#navLogoGrad)" />
+            <path d="M16 46 C16 30, 46 38, 47 19" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round" />
+            <circle cx="16" cy="46" r="4.5" fill="#ffffff" />
+            <circle cx="47" cy="19" r="6.8" fill="#0f1b18" stroke="#ffffff" stroke-width="4" />
+          </svg>
+        </div>
+        <span>GPX Alive</span>
       </a>
 
-      <div class="topbar-right">
-        <a href="https://buycoffee.to/radekpiotrowski" target="_blank" rel="noopener" class="coffee-btn topbar-coffee" data-i18n="navCoffee">☕ Buy me a coffee</a>
+      <div class="nav-actions">
         <div class="lang-switch" role="group" aria-label="Language">
           <button type="button" class="lang-btn active" data-lang="en">EN</button>
           <button type="button" class="lang-btn" data-lang="pl">PL</button>
         </div>
+        <a href="https://buycoffee.to/radekpiotrowski" target="_blank" rel="noopener" class="btn btn-coffee" data-i18n="navCoffee">☕ Buy me a coffee</a>
       </div>
     </div>
   </header>
