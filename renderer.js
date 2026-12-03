@@ -10,9 +10,10 @@
   let lastCam = { wx: 0.5, wy: 0.5, z: 6 };
   const tileCache = new Map();
   let loadedTilesVersion = 0;
-  const MAX_CONCURRENT_TILES = 4;
+  const MAX_CONCURRENT_TILES = 6;
   let activeTileFetches = 0;
   const tileFetchQueue = [];
+  let currentRequestedStyle = null;
   let mlMap = null;
   let mlReady = false;
   let activeVectorKey = null;
@@ -104,6 +105,7 @@
   }
 
   function syncVectorMapVisibility(state) {
+    currentRequestedStyle = state.currentMapStyle;
     const provider = state.providers[state.currentMapStyle];
     const isVec = !!provider?.isVector;
     mlMapWrap.style.display = isVec ? 'block' : 'none';
@@ -215,22 +217,22 @@
 
   function scheduleTileQueue() {
     while (activeTileFetches < MAX_CONCURRENT_TILES && tileFetchQueue.length > 0) {
-      const job = tileFetchQueue.shift();
+      const item = tileFetchQueue.shift();
+      if (currentRequestedStyle && item.styleKey !== currentRequestedStyle) {
+        item.cancel();
+        continue;
+      }
       activeTileFetches++;
-      job().finally(() => {
+      item.run().finally(() => {
         activeTileFetches--;
         scheduleTileQueue();
       });
     }
   }
 
-  function enqueueTileJob(job) {
-    tileFetchQueue.push(job);
+  function enqueueTileJob(item) {
+    tileFetchQueue.push(item);
     scheduleTileQueue();
-  }
-
-  function sleep(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
   function buildRetryUrl(baseUrl, attempt) {
@@ -243,7 +245,7 @@
     return `https://${nextSub}.${match[2]}`;
   }
 
-  async function fetchWithTimeout(url, timeoutMs = 5500) {
+  async function fetchWithTimeout(url, timeoutMs = 8000) {
     if (typeof AbortController === 'undefined') {
       return fetch(url, {
         mode: 'cors',
@@ -313,30 +315,55 @@
 
     const url = urlFn(z, wx, ty);
     const entry = { img: null, status: 'loading', isNotFound: false, promise: null };
+    const retryDelays = [500, 1200, 2400];
 
     entry.promise = new Promise((resolve) => {
-      enqueueTileJob(async () => {
-        const retryDelays = [500, 1200, 2400];
-        try {
-          for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+      const cancelPending = () => {
+        if (tileCache.get(key) === entry && entry.status === 'loading') {
+          tileCache.delete(key);
+        }
+        resolve(entry);
+      };
+
+      const scheduleRetry = (attempt) => {
+        if (attempt >= retryDelays.length) {
+          entry.status = 'error';
+          loadedTilesVersion++;
+          resolve(entry);
+          return;
+        }
+        if (currentRequestedStyle && currentRequestedStyle !== styleKey) {
+          cancelPending();
+          return;
+        }
+        setTimeout(() => {
+          if (currentRequestedStyle && currentRequestedStyle !== styleKey) {
+            cancelPending();
+            return;
+          }
+          enqueueAttempt(attempt + 1);
+        }, retryDelays[attempt]);
+      };
+
+      const enqueueAttempt = (attempt) => {
+        enqueueTileJob({
+          styleKey,
+          cancel: cancelPending,
+          run: async () => {
             const attemptUrl = buildRetryUrl(url, attempt);
             try {
-              const res = await fetchWithTimeout(attemptUrl, 5500);
+              const res = await fetchWithTimeout(attemptUrl, 8000);
 
               if (res.status === 404) {
                 entry.status = 'error';
                 entry.isNotFound = true;
                 loadedTilesVersion++;
+                resolve(entry);
                 return;
               }
 
               if (res.status === 429 || res.status >= 500) {
-                if (attempt < retryDelays.length) {
-                  await sleep(retryDelays[attempt]);
-                  continue;
-                }
-                entry.status = 'error';
-                loadedTilesVersion++;
+                scheduleRetry(attempt);
                 return;
               }
 
@@ -350,22 +377,19 @@
                     entry.img = img;
                     entry.status = 'ok';
                     loadedTilesVersion++;
+                    resolve(entry);
                     return;
                   }
                 }
                 entry.status = 'error';
                 loadedTilesVersion++;
+                resolve(entry);
                 return;
               }
 
               const blob = await res.blob();
               if (!blob || blob.size === 0) {
-                if (attempt < retryDelays.length) {
-                  await sleep(retryDelays[attempt]);
-                  continue;
-                }
-                entry.status = 'error';
-                loadedTilesVersion++;
+                scheduleRetry(attempt);
                 return;
               }
 
@@ -376,21 +400,15 @@
               entry.img = img;
               entry.status = 'ok';
               loadedTilesVersion++;
-              return;
+              resolve(entry);
             } catch {
-              if (attempt < retryDelays.length) {
-                await sleep(retryDelays[attempt]);
-                continue;
-              }
-              entry.status = 'error';
-              loadedTilesVersion++;
-              return;
+              scheduleRetry(attempt);
             }
           }
-        } finally {
-          resolve(entry);
-        }
-      });
+        });
+      };
+
+      enqueueAttempt(0);
     });
 
     tileCache.set(key, entry);
@@ -511,6 +529,7 @@
     const active = state.getActiveSlots();
     if (!active.length) return [];
     const styleKey = state.currentMapStyle;
+    currentRequestedStyle = styleKey;
     const provider = state.providers[styleKey];
 
     if (provider.isVector) {
@@ -526,14 +545,13 @@
       });
     }
 
-    // Ponów próbę dla ewentualnych wcześniejszych błędów tymczasowych (429 / timeout)
     clearTransientErrorsForStyle(styleKey);
     invalidateMapCache();
 
     const { mapW, mapH } = getMapViewport(state);
     const promises = [];
     const seen = new Set();
-    const cams = [overviewCam, getCameraAtTime(0.15), getCameraAtTime(0.5), getCameraAtTime(0.92)];
+    const cams = [overviewCam, getCameraAtTime(0.5)];
     for (const cam of cams) {
       for (const t of getVisibleTilesForCamera(state, cam, mapW, mapH)) {
         const maxZTiles = 1 << t.tileZ;
@@ -1119,6 +1137,7 @@
     const cam = getCameraAtTime(globalT);
     lastCam = cam;
     const styleKey = state.currentMapStyle;
+    currentRequestedStyle = styleKey;
     const provider = state.providers[styleKey];
     const pxScale = Math.pow(2, cam.z) * 256;
 
@@ -1184,8 +1203,6 @@
                 sx, sy, tileScreenSize + 0.7, tileScreenSize + 0.7
               );
               mapCacheCtx.restore();
-            } else if (ov && ov.status === 'loading') {
-              triggerParentTileFetch(state, t.styleKey, t.tileZ, t.tx, t.ty, true);
             }
           };
 
@@ -1205,9 +1222,6 @@
               );
               drawOverlayForTile();
             } else {
-              if (entry && entry.status === 'loading') {
-                triggerParentTileFetch(state, t.styleKey, t.tileZ, t.tx, t.ty, false);
-              }
               mapCacheCtx.fillStyle = '#182622';
               mapCacheCtx.fillRect(sx, sy, tileScreenSize + 0.5, tileScreenSize + 0.5);
               mapCacheCtx.strokeStyle = 'rgba(255,255,255,0.04)';
