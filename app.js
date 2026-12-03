@@ -19,6 +19,7 @@
   const dropZone = document.getElementById('dropZone');
   const dropOverlay = document.getElementById('dropOverlay');
   const sampleBtnOverlay = document.getElementById('sampleBtnOverlay');
+  const mapBar = document.getElementById('mapBar');
   const slotsGrid = document.getElementById('slotsGrid');
   const poisGrid = document.getElementById('poisGrid');
   const mapPills = document.getElementById('mapPills');
@@ -188,6 +189,23 @@
     appState.ui.showPoiOnElev = inShowPoiOnElev.checked;
   }
 
+  function applyAspectRatio(val) {
+    const targetBtn = aspectTiles.find((b) => b.dataset.aspect === val);
+    if (!targetBtn) return;
+    aspectTiles.forEach((b) => b.classList.toggle('active', b === targetBtn));
+    const [w, h] = val.split('x').map(Number);
+    canvas.width = w;
+    canvas.height = h;
+    Renderer.invalidateMapCache();
+    if (getActiveSlots().length) {
+      Renderer.computeOverviewCamera(appState);
+      Renderer.preloadTiles(appState);
+      if (!appState.isPaused) startAnimation();
+    } else {
+      Renderer.syncVectorMapVisibility(appState);
+    }
+  }
+
   /* PANEL FAQ (DRAWER) */
   function openFaqDrawer() {
     closeHelpPopover();
@@ -290,6 +308,19 @@
   }, true);
 
   /* PRZYKŁADOWE PLIKI GPX */
+  function scrollToMapSectionOnMobile() {
+    if (window.innerWidth >= 1020 || !mapBar) return;
+    requestAnimationFrame(() => {
+      const headerEl = document.querySelector('header');
+      const headerH = headerEl ? headerEl.getBoundingClientRect().height : 64;
+      const targetTop = mapBar.getBoundingClientRect().top + window.scrollY - headerH - 10;
+      window.scrollTo({
+        top: Math.max(0, targetTop),
+        behavior: 'smooth'
+      });
+    });
+  }
+
   function setSampleButtonsLoading(loading) {
     const t = tr();
     const text = loading ? t.btnSampleLoading : t.btnSampleGpx;
@@ -322,6 +353,9 @@
       const fileName = samplePath.split('/').pop();
       const file = new File([text], fileName, { type: 'application/gpx+xml' });
       await loadFilesIntoSlots([file], 0);
+      if (getActiveSlots().length > 0) {
+        scrollToMapSectionOnMobile();
+      }
     } catch (err) {
       statusText.textContent = tr().errSampleLoad;
     } finally {
@@ -1379,19 +1413,7 @@
   aspectTiles.forEach((btn) => {
     btn.addEventListener('click', () => {
       if (isRecording) return;
-      const val = btn.dataset.aspect;
-      aspectTiles.forEach((b) => b.classList.toggle('active', b === btn));
-      const [w, h] = val.split('x').map(Number);
-      canvas.width = w;
-      canvas.height = h;
-      Renderer.invalidateMapCache();
-      if (getActiveSlots().length) {
-        Renderer.computeOverviewCamera(appState);
-        Renderer.preloadTiles(appState);
-        if (!appState.isPaused) startAnimation();
-      } else {
-        Renderer.syncVectorMapVisibility(appState);
-      }
+      applyAspectRatio(btn.dataset.aspect);
     });
   });
 
@@ -1491,5 +1513,9 @@
     window.GPXInfoPanels.init(tr);
   }
   syncUiFlagsToState();
+  const isMobilePortrait = window.matchMedia('(max-width: 768px)').matches && window.innerHeight > window.innerWidth;
+  if (isMobilePortrait) {
+    applyAspectRatio('1080x1920');
+  }
   applyLanguage(currentLang, false);
 })();
