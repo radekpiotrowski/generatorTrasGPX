@@ -13,6 +13,7 @@
   const MAX_CONCURRENT_TILES = 6;
   let activeTileFetches = 0;
   const tileFetchQueue = [];
+  const activeControllers = new Map(); // AbortController -> styleKey
   let currentRequestedStyle = null;
   let mlMap = null;
   let mlReady = false;
@@ -37,6 +38,16 @@
 
   function invalidateMapCache() {
     mapCacheKey = '';
+  }
+
+  function setActiveRequestedStyle(styleKey) {
+    if (currentRequestedStyle === styleKey) return;
+    currentRequestedStyle = styleKey;
+    for (const [ctrl, ctrlStyle] of activeControllers.entries()) {
+      if (ctrlStyle !== styleKey) {
+        try { ctrl.abort(); } catch {}
+      }
+    }
   }
 
   function rectsOverlap(a, b, gap = 3) {
@@ -105,7 +116,7 @@
   }
 
   function syncVectorMapVisibility(state) {
-    currentRequestedStyle = state.currentMapStyle;
+    setActiveRequestedStyle(state.currentMapStyle);
     const provider = state.providers[state.currentMapStyle];
     const isVec = !!provider?.isVector;
     mlMapWrap.style.display = isVec ? 'block' : 'none';
@@ -224,7 +235,7 @@
       }
       activeTileFetches++;
       item.run().finally(() => {
-        activeTileFetches--;
+        activeTileFetches = Math.max(0, activeTileFetches - 1);
         scheduleTileQueue();
       });
     }
@@ -245,25 +256,31 @@
     return `https://${nextSub}.${match[2]}`;
   }
 
-  async function fetchWithTimeout(url, timeoutMs = 8000) {
-    if (typeof AbortController === 'undefined') {
-      return fetch(url, {
-        mode: 'cors',
-        credentials: 'omit',
-        referrerPolicy: 'strict-origin-when-cross-origin'
-      });
-    }
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  async function fetchBlobWithTimeout(url, styleKey, timeoutMs = 4500) {
+    const hasAbort = typeof AbortController !== 'undefined';
+    const ctrl = hasAbort ? new AbortController() : null;
+    if (ctrl) activeControllers.set(ctrl, styleKey);
+    const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch {} }, timeoutMs) : null;
+
     try {
-      return await fetch(url, {
+      const res = await fetch(url, {
         mode: 'cors',
         credentials: 'omit',
         referrerPolicy: 'strict-origin-when-cross-origin',
-        signal: ctrl.signal
+        signal: ctrl ? ctrl.signal : undefined
       });
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (res.status === 404) {
+        return { status: 404, ok: false, ct, blob: null };
+      }
+      if (!res.ok && !(styleKey === 'osm' && ct.includes('image/'))) {
+        return { status: res.status, ok: false, ct, blob: null };
+      }
+      const blob = await res.blob();
+      return { status: res.status, ok: res.ok, ct, blob };
     } finally {
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
+      if (ctrl) activeControllers.delete(ctrl);
     }
   }
 
@@ -277,8 +294,13 @@
     const img = new Image();
     img.crossOrigin = 'anonymous';
     await new Promise((resolve, reject) => {
-      img.onload = resolve;
+      const timer = setTimeout(() => {
+        URL.revokeObjectURL(objUrl);
+        reject(new Error('Image load timeout'));
+      }, 4000);
+      img.onload = () => { clearTimeout(timer); resolve(); };
       img.onerror = () => {
+        clearTimeout(timer);
         URL.revokeObjectURL(objUrl);
         reject(new Error('Image decode error'));
       };
@@ -288,6 +310,28 @@
       try { await img.decode(); } catch {}
     }
     return img;
+  }
+
+  function loadImageViaTag(url, timeoutMs = 4500) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.referrerPolicy = 'strict-origin-when-cross-origin';
+      const timer = setTimeout(() => {
+        img.onload = null;
+        img.onerror = null;
+        reject(new Error('Image tag timeout'));
+      }, timeoutMs);
+      img.onload = () => {
+        clearTimeout(timer);
+        resolve(img);
+      };
+      img.onerror = () => {
+        clearTimeout(timer);
+        reject(new Error('Image tag error'));
+      };
+      img.src = url;
+    });
   }
 
   function clearTransientErrorsForStyle(styleKey) {
@@ -315,25 +359,54 @@
 
     const url = urlFn(z, wx, ty);
     const entry = { img: null, status: 'loading', isNotFound: false, promise: null };
-    const retryDelays = [500, 1200, 2400];
+    const retryDelays = [350, 900];
 
     entry.promise = new Promise((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (!settled) {
+          settled = true;
+          resolve(entry);
+        }
+      };
+
       const cancelPending = () => {
         if (tileCache.get(key) === entry && entry.status === 'loading') {
           tileCache.delete(key);
         }
-        resolve(entry);
+        finish();
+      };
+
+      const finishError = (isNotFound = false) => {
+        entry.status = 'error';
+        if (isNotFound) entry.isNotFound = true;
+        loadedTilesVersion++;
+        finish();
+      };
+
+      const tryTagFallbackAndFinish = async () => {
+        if (styleKey === 'osm' && !isOverlay) {
+          finishError(false);
+          return;
+        }
+        try {
+          const img = await loadImageViaTag(buildRetryUrl(url, 1), 4500);
+          entry.img = img;
+          entry.status = 'ok';
+          loadedTilesVersion++;
+          finish();
+        } catch {
+          finishError(false);
+        }
       };
 
       const scheduleRetry = (attempt) => {
-        if (attempt >= retryDelays.length) {
-          entry.status = 'error';
-          loadedTilesVersion++;
-          resolve(entry);
-          return;
-        }
         if (currentRequestedStyle && currentRequestedStyle !== styleKey) {
           cancelPending();
+          return;
+        }
+        if (attempt >= retryDelays.length) {
+          tryTagFallbackAndFinish();
           return;
         }
         setTimeout(() => {
@@ -352,57 +425,41 @@
           run: async () => {
             const attemptUrl = buildRetryUrl(url, attempt);
             try {
-              const res = await fetchWithTimeout(attemptUrl, 8000);
+              const res = await fetchBlobWithTimeout(attemptUrl, styleKey, 4500);
 
               if (res.status === 404) {
-                entry.status = 'error';
-                entry.isNotFound = true;
-                loadedTilesVersion++;
-                resolve(entry);
+                finishError(true);
                 return;
               }
 
-              if (res.status === 429 || res.status >= 500) {
-                scheduleRetry(attempt);
-                return;
-              }
-
-              if (!res.ok) {
-                const ct = (res.headers.get('content-type') || '').toLowerCase();
-                if (!isOverlay && styleKey === 'osm' && ct.includes('image/')) {
-                  const blob = await res.blob();
-                  if (blob && blob.size > 0) {
-                    const img = await blobToDrawableImage(blob);
-                    if (isOsmBlockedTile(img)) state.notifyOsmBlocked();
-                    entry.img = img;
-                    entry.status = 'ok';
-                    loadedTilesVersion++;
-                    resolve(entry);
-                    return;
-                  }
+              if (!res.ok && !(styleKey === 'osm' && !isOverlay && res.ct.includes('image/'))) {
+                if (res.status === 429 || res.status >= 500 || attempt < retryDelays.length) {
+                  scheduleRetry(attempt);
+                } else {
+                  await tryTagFallbackAndFinish();
                 }
-                entry.status = 'error';
-                loadedTilesVersion++;
-                resolve(entry);
                 return;
               }
 
-              const blob = await res.blob();
-              if (!blob || blob.size === 0) {
+              if (!res.blob || res.blob.size === 0) {
                 scheduleRetry(attempt);
                 return;
               }
 
-              const img = await blobToDrawableImage(blob);
+              const img = await blobToDrawableImage(res.blob);
               if (!isOverlay && styleKey === 'osm' && isOsmBlockedTile(img)) {
                 state.notifyOsmBlocked();
               }
               entry.img = img;
               entry.status = 'ok';
               loadedTilesVersion++;
-              resolve(entry);
+              finish();
             } catch {
-              scheduleRetry(attempt);
+              if (currentRequestedStyle && currentRequestedStyle !== styleKey) {
+                cancelPending();
+              } else {
+                scheduleRetry(attempt);
+              }
             }
           }
         });
@@ -477,6 +534,7 @@
     if (entry.status === 'ok') return entry;
 
     for (let pz = tileZ - 1; pz >= 2; pz--) {
+      if (currentRequestedStyle && currentRequestedStyle !== styleKey) return null;
       const scale = 1 << (tileZ - pz);
       const ptx = Math.floor(wrappedTx / scale);
       const pty = Math.floor(ty / scale);
@@ -494,10 +552,10 @@
     return null;
   }
 
-  function getVisibleTilesForCamera(state, cam, mapW, mapH) {
+  function getVisibleTilesForCamera(state, cam, mapW, mapH, forcedTileZ = null) {
     const styleKey = state.currentMapStyle;
     const maxZ = state.providers[styleKey].maxZ;
-    const tileZ = Math.max(2, Math.min(maxZ, Math.round(cam.z)));
+    const tileZ = forcedTileZ !== null ? forcedTileZ : Math.max(2, Math.min(maxZ, Math.round(cam.z)));
     const nTiles = 1 << tileZ;
     const pxScale = Math.pow(2, cam.z) * 256;
 
@@ -511,9 +569,12 @@
     const list = [];
     for (let ty = ty0; ty <= ty1; ty++) {
       for (let tx = tx0; tx <= tx1; tx++) {
-        list.push({ styleKey, tileZ, tx, ty });
+        const cx = (tx + 0.5) / nTiles - cam.wx;
+        const cy = (ty + 0.5) / nTiles - cam.wy;
+        list.push({ styleKey, tileZ, tx, ty, dist2: cx * cx + cy * cy });
       }
     }
+    list.sort((a, b) => a.dist2 - b.dist2);
     return list;
   }
 
@@ -529,7 +590,7 @@
     const active = state.getActiveSlots();
     if (!active.length) return [];
     const styleKey = state.currentMapStyle;
-    currentRequestedStyle = styleKey;
+    setActiveRequestedStyle(styleKey);
     const provider = state.providers[styleKey];
 
     if (provider.isVector) {
@@ -551,6 +612,21 @@
     const { mapW, mapH } = getMapViewport(state);
     const promises = [];
     const seen = new Set();
+
+    // Najpierw lekka warstwa bazowa (tileZ - 2), żeby tło było widoczne natychmiast nawet przy wolnych serwerach
+    const mainZ = Math.max(2, Math.min(provider.maxZ, Math.round(overviewCam.z)));
+    if (mainZ >= 5) {
+      const baseZ = Math.max(2, Math.min(13, mainZ - 2));
+      for (const t of getVisibleTilesForCamera(state, overviewCam, mapW, mapH, baseZ)) {
+        const maxZTiles = 1 << t.tileZ;
+        const wrappedTx = ((t.tx % maxZTiles) + maxZTiles) % maxZTiles;
+        const id = `${t.styleKey}/${t.tileZ}/${wrappedTx}/${t.ty}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        promises.push(ensureTileWithFallback(state, t.styleKey, t.tileZ, wrappedTx, t.ty, false));
+      }
+    }
+
     const cams = [overviewCam, getCameraAtTime(0.5)];
     for (const cam of cams) {
       for (const t of getVisibleTilesForCamera(state, cam, mapW, mapH)) {
@@ -1137,7 +1213,7 @@
     const cam = getCameraAtTime(globalT);
     lastCam = cam;
     const styleKey = state.currentMapStyle;
-    currentRequestedStyle = styleKey;
+    setActiveRequestedStyle(styleKey);
     const provider = state.providers[styleKey];
     const pxScale = Math.pow(2, cam.z) * 256;
 
