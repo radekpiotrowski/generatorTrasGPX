@@ -36,6 +36,7 @@
       </a>
 
       <div class="nav-actions">
+        <button type="button" class="btn btn-faq" id="faqOpenBtn" aria-expanded="false" aria-controls="faqDrawer" data-i18n="navFaqBtn">? FAQ</button>
         <div class="lang-switch" role="group" aria-label="Language">
           <button type="button" class="lang-btn active" data-lang="en">EN</button>
           <button type="button" class="lang-btn" data-lang="pl">PL</button>
@@ -126,16 +127,22 @@
           <div class="divider"></div>
 
           <div class="inputs">
-            <label class="field disabled-field" id="timeSyncWrap"><span data-i18n="lblTimeSync">Multi-track animation:</span>
-              <select id="inTimeSync" disabled>
-                <option value="clock" selected data-i18n="optClock">Start time from GPX</option>
-                <option value="relative" data-i18n="optRel">Simultaneous start</option>
-              </select>
-            </label>
-            <label class="field disabled-field" id="multiDayToggleWrap">
-              <input id="inMultiDay" type="checkbox" disabled />
-              <span data-i18n="lblMultiDay">Multi-day trip</span>
-            </label>
+            <div class="field-with-help">
+              <label class="field disabled-field" id="timeSyncWrap"><span data-i18n="lblTimeSync">Multi-track animation:</span>
+                <select id="inTimeSync" disabled>
+                  <option value="clock" selected data-i18n="optClock">Start time from GPX</option>
+                  <option value="relative" data-i18n="optRel">Simultaneous start</option>
+                </select>
+              </label>
+              <button type="button" class="help-tip-btn" data-help="timeSync" aria-label="Help: Start time from GPX" aria-expanded="false">?</button>
+            </div>
+            <div class="field-with-help">
+              <label class="field disabled-field" id="multiDayToggleWrap">
+                <input id="inMultiDay" type="checkbox" disabled />
+                <span data-i18n="lblMultiDay">Multi-day trip</span>
+              </label>
+              <button type="button" class="help-tip-btn" data-help="multiDay" aria-label="Help: Multi-day trip" aria-expanded="false">?</button>
+            </div>
             <label class="field" id="paceToggleWrap">
               <input id="inUseGpxPace" type="checkbox" checked />
               <span data-i18n="lblUseGpxPace">GPX pace &amp; pauses</span>
@@ -217,6 +224,8 @@
             <div class="drop-box">
               <h2 data-i18n="previewEmptyTitle">Animation preview will appear here</h2>
               <p data-i18n-html="previewEmptySub">Upload one or more <b>.gpx</b> files or a <b>.zip</b> in Step 1 (or drag &amp; drop them here).</p>
+              <p class="drop-privacy-note" data-i18n="previewPrivacyNote">100% private in your browser • Supports files from Strava, Garmin, Komoot, Veloplanner &amp; .zip archives</p>
+              <button type="button" class="sample-gpx-btn sample-gpx-overlay" id="sampleBtnOverlay" data-i18n="btnSampleGpx">✨ No file? Try a sample GPX</button>
             </div>
           </div>
         </div>
@@ -236,6 +245,42 @@
       <span>•</span>
       <span>© OpenStreetMap contributors, OpenTopoMap, CyclOSM, Esri</span>
     </footer>
+  </div>
+
+  <!-- WYSUWANY PANEL FAQ -->
+  <div class="faq-backdrop" id="faqBackdrop" aria-hidden="true"></div>
+  <aside class="faq-drawer" id="faqDrawer" role="dialog" aria-modal="true" aria-labelledby="faqDrawerTitle" aria-hidden="true">
+    <div class="faq-drawer-head">
+      <h2 id="faqDrawerTitle" data-i18n="faqTitle">Quick Help &amp; FAQ</h2>
+      <button type="button" class="faq-close-btn" id="faqCloseBtn" aria-label="Close">×</button>
+    </div>
+    <div class="faq-drawer-body">
+      <details class="faq-card" open>
+        <summary data-i18n="faqQ1">Where can I get a GPX file?</summary>
+        <p data-i18n-html="faqA1"></p>
+      </details>
+      <details class="faq-card" open>
+        <summary data-i18n="faqQ2">Are my routes uploaded anywhere?</summary>
+        <p data-i18n-html="faqA2"></p>
+      </details>
+      <details class="faq-card">
+        <summary data-i18n="faqQ3">What is the difference between GPX start time, simultaneous start and multi-day trip?</summary>
+        <p data-i18n-html="faqA3"></p>
+      </details>
+      <details class="faq-card">
+        <summary data-i18n="faqQ4">How do I add or move POI markers?</summary>
+        <p data-i18n-html="faqA4"></p>
+      </details>
+    </div>
+    <div class="faq-drawer-foot">
+      <a href="./index.html#demo" class="faq-home-link" data-i18n="faqMoreLink">See video examples on Home page →</a>
+    </div>
+  </aside>
+
+  <!-- DYMEK PODPOWIEDZI (?) -->
+  <div class="help-popover" id="helpPopover" role="tooltip" hidden>
+    <button type="button" class="help-popover-close" id="helpPopoverClose" aria-label="Close">×</button>
+    <div class="help-popover-content" id="helpPopoverContent"></div>
   </div>
 
   <script src="./i18n.js"></script>
