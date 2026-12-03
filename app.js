@@ -103,6 +103,9 @@
   let recRecorder = null;
   let recStopScheduled = false;
   let recLastPct = -1;
+  let recElapsed = 0;
+  let recLastFrameTs = null;
+  let recWarmupFrames = 0;
   let pausedElapsed = 0;
   let lastElapsed = 0;
 
@@ -165,7 +168,6 @@
     appState.ui.showPoiOnElev = inShowPoiOnElev.checked;
   }
 
-  // Zwijanie / rozwijanie sekcji Trasy GPX oraz sekcji POI
   collapseTracksBtn.addEventListener('click', () => {
     const collapsed = tracksCard.classList.toggle('collapsed');
     collapseTracksBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
@@ -921,7 +923,6 @@
     slots.push(createSlot(0));
     setPickMode(null);
 
-    // Rozwiń sekcję Trasy GPX po użyciu RESET, jeśli była zwinięta
     tracksCard.classList.remove('collapsed');
     collapseTracksBtn.setAttribute('aria-expanded', 'true');
 
@@ -1012,16 +1013,27 @@
     if (!startTime) startTime = ts;
     const dur = getDurationMs();
     let elapsed;
+
     if (isRecording) {
-      const rawElapsed = Math.max(0, performance.now() - startTime);
-      elapsed = Math.min(dur, rawElapsed);
+      if (recLastFrameTs === null) {
+        recLastFrameTs = ts;
+      } else if (recWarmupFrames > 0) {
+        recWarmupFrames--;
+        recLastFrameTs = ts;
+      } else {
+        const rawDt = Math.max(0, ts - recLastFrameTs);
+        recLastFrameTs = ts;
+        // Ograniczenie kroku dt do 50 ms chroni przed przeskokiem trasy przy ewentualnej przycince enkodera
+        recElapsed += Math.min(50, rawDt);
+      }
+      elapsed = Math.min(dur, recElapsed);
       const pct = Math.min(100, Math.round((elapsed / dur) * 100));
       if (pct !== recLastPct) {
         recLastPct = pct;
         recordBtn.textContent = tr().recProg(pct);
         statusText.textContent = tr().recStatus(pct);
       }
-      if (rawElapsed >= dur + 450 && !recStopScheduled && recRecorder && recRecorder.state === 'recording') {
+      if (recElapsed >= dur + 450 && !recStopScheduled && recRecorder && recRecorder.state === 'recording') {
         recStopScheduled = true;
         recRecorder.stop();
       }
@@ -1030,6 +1042,7 @@
     } else {
       elapsed = (ts - startTime) % (dur + 1200);
     }
+
     lastElapsed = Math.min(elapsed, dur);
     Renderer.renderFrame(lastElapsed, appState);
     rafId = requestAnimationFrame(loop);
@@ -1219,10 +1232,16 @@
     ]);
 
     if (rafId) cancelAnimationFrame(rafId);
+
+    // Rozgrzanie warstw rysowania (ślad, wykres, znak wodny, fonty) przed włączeniem nagrywania
+    const dur = getDurationMs();
+    Renderer.renderFrame(Math.round(dur * 0.25), appState);
+    await new Promise((r) => requestAnimationFrame(r));
+
     pausedElapsed = 0;
     lastElapsed = 0;
     Renderer.renderFrame(0, appState);
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    await new Promise((r) => requestAnimationFrame(r));
 
     const mimeCandidates = [
       'video/mp4;codecs=avc1',
@@ -1235,11 +1254,16 @@
     const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
 
     const stream = canvas.captureStream(60);
+    await new Promise((r) => requestAnimationFrame(r));
+
     const recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 7000000 } : {});
     const chunks = [];
     recRecorder = recorder;
     recStopScheduled = false;
     recLastPct = -1;
+    recElapsed = 0;
+    recLastFrameTs = null;
+    recWarmupFrames = 2;
 
     recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
     recorder.onstop = () => {
@@ -1265,7 +1289,7 @@
     };
 
     recorder.start();
-    startTime = performance.now();
+    startTime = null;
     rafId = requestAnimationFrame(loop);
   });
 
