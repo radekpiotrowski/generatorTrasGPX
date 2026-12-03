@@ -10,7 +10,7 @@
   let lastCam = { wx: 0.5, wy: 0.5, z: 6 };
   const tileCache = new Map();
   let loadedTilesVersion = 0;
-  const MAX_CONCURRENT_TILES = 6;
+  const MAX_CONCURRENT_TILES = 4;
   let activeTileFetches = 0;
   const tileFetchQueue = [];
   let mlMap = null;
@@ -233,6 +233,38 @@
     return new Promise((resolve) => setTimeout(resolve, ms));
   }
 
+  function buildRetryUrl(baseUrl, attempt) {
+    if (attempt <= 0) return baseUrl;
+    const match = baseUrl.match(/^https:\/\/([abc])\.(tile\.[^/]+.*)$/);
+    if (!match) return baseUrl;
+    const subs = ['a', 'b', 'c'];
+    const idx = subs.indexOf(match[1]);
+    const nextSub = subs[(idx + attempt) % subs.length];
+    return `https://${nextSub}.${match[2]}`;
+  }
+
+  async function fetchWithTimeout(url, timeoutMs = 5500) {
+    if (typeof AbortController === 'undefined') {
+      return fetch(url, {
+        mode: 'cors',
+        credentials: 'omit',
+        referrerPolicy: 'strict-origin-when-cross-origin'
+      });
+    }
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      return await fetch(url, {
+        mode: 'cors',
+        credentials: 'omit',
+        referrerPolicy: 'strict-origin-when-cross-origin',
+        signal: ctrl.signal
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function blobToDrawableImage(blob) {
     if (typeof createImageBitmap === 'function') {
       try {
@@ -256,6 +288,16 @@
     return img;
   }
 
+  function clearTransientErrorsForStyle(styleKey) {
+    const prefixBase = `${styleKey}/`;
+    const prefixOv = `${styleKey}_ov/`;
+    for (const [k, entry] of tileCache.entries()) {
+      if ((k.startsWith(prefixBase) || k.startsWith(prefixOv)) && entry.status === 'error' && !entry.isNotFound) {
+        tileCache.delete(k);
+      }
+    }
+  }
+
   function requestTile(state, styleKey, z, tx, ty, isOverlay = false) {
     const maxTile = 1 << z;
     if (ty < 0 || ty >= maxTile) return null;
@@ -270,22 +312,20 @@
     if (!urlFn) return null;
 
     const url = urlFn(z, wx, ty);
-    const entry = { img: null, status: 'loading', promise: null };
+    const entry = { img: null, status: 'loading', isNotFound: false, promise: null };
 
     entry.promise = new Promise((resolve) => {
       enqueueTileJob(async () => {
-        const retryDelays = [400, 1000];
+        const retryDelays = [500, 1200, 2400];
         try {
           for (let attempt = 0; attempt <= retryDelays.length; attempt++) {
+            const attemptUrl = buildRetryUrl(url, attempt);
             try {
-              const res = await fetch(url, {
-                mode: 'cors',
-                credentials: 'omit',
-                referrerPolicy: 'strict-origin-when-cross-origin'
-              });
+              const res = await fetchWithTimeout(attemptUrl, 5500);
 
               if (res.status === 404) {
                 entry.status = 'error';
+                entry.isNotFound = true;
                 loadedTilesVersion++;
                 return;
               }
@@ -470,7 +510,8 @@
     syncVectorMapVisibility(state);
     const active = state.getActiveSlots();
     if (!active.length) return [];
-    const provider = state.providers[state.currentMapStyle];
+    const styleKey = state.currentMapStyle;
+    const provider = state.providers[styleKey];
 
     if (provider.isVector) {
       const m = ensureVectorMap(state);
@@ -484,6 +525,10 @@
         setTimeout(resolve, 4000);
       });
     }
+
+    // Ponów próbę dla ewentualnych wcześniejszych błędów tymczasowych (429 / timeout)
+    clearTransientErrorsForStyle(styleKey);
+    invalidateMapCache();
 
     const { mapW, mapH } = getMapViewport(state);
     const promises = [];
@@ -1139,6 +1184,8 @@
                 sx, sy, tileScreenSize + 0.7, tileScreenSize + 0.7
               );
               mapCacheCtx.restore();
+            } else if (ov && ov.status === 'loading') {
+              triggerParentTileFetch(state, t.styleKey, t.tileZ, t.tx, t.ty, true);
             }
           };
 
@@ -1158,6 +1205,9 @@
               );
               drawOverlayForTile();
             } else {
+              if (entry && entry.status === 'loading') {
+                triggerParentTileFetch(state, t.styleKey, t.tileZ, t.tx, t.ty, false);
+              }
               mapCacheCtx.fillStyle = '#182622';
               mapCacheCtx.fillRect(sx, sy, tileScreenSize + 0.5, tileScreenSize + 0.5);
               mapCacheCtx.strokeStyle = 'rgba(255,255,255,0.04)';
