@@ -488,7 +488,7 @@
     const { mapW, mapH } = getMapViewport(state);
     const promises = [];
     const seen = new Set();
-    const cams = [overviewCam, getCameraAtTime(0.5)];
+    const cams = [overviewCam, getCameraAtTime(0.15), getCameraAtTime(0.5), getCameraAtTime(0.92)];
     for (const cam of cams) {
       for (const t of getVisibleTilesForCamera(state, cam, mapW, mapH)) {
         const maxZTiles = 1 << t.tileZ;
