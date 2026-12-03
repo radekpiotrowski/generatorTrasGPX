@@ -18,9 +18,20 @@
   const slotFileInput = document.getElementById('slotFileInput');
   const dropZone = document.getElementById('dropZone');
   const dropOverlay = document.getElementById('dropOverlay');
+  const sampleBtnOverlay = document.getElementById('sampleBtnOverlay');
   const slotsGrid = document.getElementById('slotsGrid');
   const poisGrid = document.getElementById('poisGrid');
   const mapPills = document.getElementById('mapPills');
+
+  const faqOpenBtn = document.getElementById('faqOpenBtn');
+  const faqCloseBtn = document.getElementById('faqCloseBtn');
+  const faqBackdrop = document.getElementById('faqBackdrop');
+  const faqDrawer = document.getElementById('faqDrawer');
+
+  const helpPopover = document.getElementById('helpPopover');
+  const helpPopoverContent = document.getElementById('helpPopoverContent');
+  const helpPopoverClose = document.getElementById('helpPopoverClose');
+  const helpTipButtons = [...document.querySelectorAll('.help-tip-btn')];
 
   const tracksCard = document.getElementById('tracksCard');
   const collapseTracksBtn = document.getElementById('collapseTracksBtn');
@@ -59,6 +70,12 @@
     }
   };
 
+  const SAMPLE_GPX_FILES = [
+    './gpx-sample-1.gpx',
+    './gpx-sample-2.gpx',
+    './gpx-sample-3.gpx'
+  ];
+
   let currentLang = window.detectInitialLang();
   const tr = () => I18N[currentLang];
 
@@ -96,6 +113,9 @@
   let nextPoiId = 1;
   let mapPickMode = null;
   let osmBlockedNotified = false;
+  let isLoadingSample = false;
+  let lastSampleIdx = -1;
+  let activeHelpBtn = null;
 
   let startTime = null;
   let rafId = null;
@@ -166,6 +186,155 @@
     appState.ui.showPoiLabels = inShowPoiLabels.checked;
     appState.ui.poiScale = parseFloat(inPoiScale.value) || 1;
     appState.ui.showPoiOnElev = inShowPoiOnElev.checked;
+  }
+
+  /* PANEL FAQ (DRAWER) */
+  function openFaqDrawer() {
+    closeHelpPopover();
+    faqBackdrop.classList.add('open');
+    faqDrawer.classList.add('open');
+    faqBackdrop.setAttribute('aria-hidden', 'false');
+    faqDrawer.setAttribute('aria-hidden', 'false');
+    faqOpenBtn.setAttribute('aria-expanded', 'true');
+  }
+
+  function closeFaqDrawer() {
+    faqBackdrop.classList.remove('open');
+    faqDrawer.classList.remove('open');
+    faqBackdrop.setAttribute('aria-hidden', 'true');
+    faqDrawer.setAttribute('aria-hidden', 'true');
+    faqOpenBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  faqOpenBtn.addEventListener('click', () => {
+    if (faqDrawer.classList.contains('open')) closeFaqDrawer();
+    else openFaqDrawer();
+  });
+  faqCloseBtn.addEventListener('click', closeFaqDrawer);
+  faqBackdrop.addEventListener('click', closeFaqDrawer);
+
+  /* DYMKI PODPOWIEDZI (?) */
+  function positionHelpPopover(btn) {
+    if (!btn || helpPopover.hidden) return;
+    const rect = btn.getBoundingClientRect();
+    const popRect = helpPopover.getBoundingClientRect();
+    const pad = 12;
+
+    let left = rect.left + rect.width / 2 - popRect.width / 2;
+    left = Math.max(pad, Math.min(window.innerWidth - popRect.width - pad, left));
+
+    let top = rect.bottom + 8;
+    if (top + popRect.height > window.innerHeight - pad) {
+      const aboveTop = rect.top - popRect.height - 8;
+      if (aboveTop >= pad) top = aboveTop;
+      else top = Math.max(pad, window.innerHeight - popRect.height - pad);
+    }
+
+    helpPopover.style.left = `${Math.round(left)}px`;
+    helpPopover.style.top = `${Math.round(top)}px`;
+  }
+
+  function closeHelpPopover() {
+    if (activeHelpBtn) {
+      activeHelpBtn.classList.remove('active');
+      activeHelpBtn.setAttribute('aria-expanded', 'false');
+      activeHelpBtn = null;
+    }
+    helpPopover.hidden = true;
+  }
+
+  function openHelpPopover(btn) {
+    const key = btn.dataset.help;
+    const html = tr().helpTips?.[key];
+    if (!html) return;
+
+    if (activeHelpBtn === btn && !helpPopover.hidden) {
+      closeHelpPopover();
+      return;
+    }
+
+    closeHelpPopover();
+    activeHelpBtn = btn;
+    btn.classList.add('active');
+    btn.setAttribute('aria-expanded', 'true');
+    helpPopoverContent.innerHTML = html;
+    helpPopover.hidden = false;
+    positionHelpPopover(btn);
+  }
+
+  helpTipButtons.forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openHelpPopover(btn);
+    });
+  });
+
+  helpPopoverClose.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeHelpPopover();
+  });
+
+  document.addEventListener('click', (e) => {
+    if (helpPopover.hidden) return;
+    if (helpPopover.contains(e.target) || (activeHelpBtn && activeHelpBtn.contains(e.target))) return;
+    closeHelpPopover();
+  });
+
+  window.addEventListener('resize', () => {
+    if (activeHelpBtn && !helpPopover.hidden) positionHelpPopover(activeHelpBtn);
+  });
+
+  window.addEventListener('scroll', () => {
+    if (activeHelpBtn && !helpPopover.hidden) positionHelpPopover(activeHelpBtn);
+  }, true);
+
+  /* PRZYKŁADOWE PLIKI GPX */
+  function setSampleButtonsLoading(loading) {
+    const t = tr();
+    const text = loading ? t.btnSampleLoading : t.btnSampleGpx;
+    if (sampleBtnOverlay) {
+      sampleBtnOverlay.disabled = loading || isRecording;
+      sampleBtnOverlay.textContent = text;
+    }
+    slotsGrid.querySelectorAll('.sample-gpx-slot').forEach((btn) => {
+      btn.disabled = loading || isRecording;
+      btn.textContent = text;
+    });
+  }
+
+  async function loadRandomSampleGpx() {
+    if (isLoadingSample || isRecording) return;
+    isLoadingSample = true;
+    setSampleButtonsLoading(true);
+
+    try {
+      let idx = Math.floor(Math.random() * SAMPLE_GPX_FILES.length);
+      if (SAMPLE_GPX_FILES.length > 1 && idx === lastSampleIdx) {
+        idx = (idx + 1 + Math.floor(Math.random() * (SAMPLE_GPX_FILES.length - 1))) % SAMPLE_GPX_FILES.length;
+      }
+      lastSampleIdx = idx;
+
+      const samplePath = SAMPLE_GPX_FILES[idx];
+      const res = await fetch(samplePath);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      const fileName = samplePath.split('/').pop();
+      const file = new File([text], fileName, { type: 'application/gpx+xml' });
+      await loadFilesIntoSlots([file], 0);
+    } catch (err) {
+      statusText.textContent = tr().errSampleLoad;
+    } finally {
+      isLoadingSample = false;
+      setSampleButtonsLoading(false);
+    }
+  }
+
+  if (sampleBtnOverlay) {
+    sampleBtnOverlay.addEventListener('click', (e) => {
+      e.stopPropagation();
+      loadRandomSampleGpx();
+    });
   }
 
   collapseTracksBtn.addEventListener('click', () => {
@@ -320,12 +489,21 @@
       if (t[key] !== undefined) el.title = t[key];
     });
 
+    if (activeHelpBtn && !helpPopover.hidden) {
+      const html = t.helpTips?.[activeHelpBtn.dataset.help];
+      if (html) {
+        helpPopoverContent.innerHTML = html;
+        positionHelpPopover(activeHelpBtn);
+      }
+    }
+
     populateMapStylesUI();
     updatePauseBtnUI();
     updateMultiDayAndTimeSyncUI();
     updateResetBtnState();
     renderSlotsUI();
     renderPoisUI();
+    setSampleButtonsLoading(isLoadingSample);
     if (window.GPXInfoPanels) window.GPXInfoPanels.refresh();
 
     if (!isRecording) {
@@ -551,6 +729,14 @@
         }
       });
       slotsGrid.appendChild(card);
+
+      const sampleBtn = document.createElement('button');
+      sampleBtn.type = 'button';
+      sampleBtn.className = 'sample-gpx-btn sample-gpx-slot';
+      sampleBtn.disabled = isLoadingSample || isRecording;
+      sampleBtn.textContent = isLoadingSample ? t.btnSampleLoading : t.btnSampleGpx;
+      sampleBtn.addEventListener('click', loadRandomSampleGpx);
+      slotsGrid.appendChild(sampleBtn);
       return;
     }
 
@@ -891,6 +1077,7 @@
       updatePauseBtnUI();
       dropZone.classList.add('empty-stage');
       dropOverlay.classList.remove('hidden');
+      if (sampleBtnOverlay) sampleBtnOverlay.hidden = false;
       pauseBtn.disabled = true;
       recordBtn.disabled = true;
       renderSlotsUI();
@@ -905,6 +1092,7 @@
     updateResetBtnState();
     dropZone.classList.remove('empty-stage');
     dropOverlay.classList.add('hidden');
+    if (sampleBtnOverlay) sampleBtnOverlay.hidden = true;
     pauseBtn.disabled = false;
     recordBtn.disabled = false;
 
@@ -1101,7 +1289,11 @@
   });
 
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && mapPickMode !== null) setPickMode(null);
+    if (e.key === 'Escape') {
+      if (!helpPopover.hidden) closeHelpPopover();
+      else if (faqDrawer.classList.contains('open')) closeFaqDrawer();
+      else if (mapPickMode !== null) setPickMode(null);
+    }
   });
 
   inPoiScale.addEventListener('input', () => {
@@ -1222,6 +1414,7 @@
     pauseBtn.disabled = true;
     setAspectTilesDisabled(true);
     setMapPillsDisabled(true);
+    setSampleButtonsLoading(isLoadingSample);
     updateResetBtnState();
     recordBtn.textContent = t.recFetch;
     statusText.textContent = t.recPrep;
@@ -1282,6 +1475,7 @@
       pauseBtn.disabled = false;
       setAspectTilesDisabled(false);
       setMapPillsDisabled(false);
+      setSampleButtonsLoading(isLoadingSample);
       updateResetBtnState();
       recordBtn.textContent = tr().btnGenerate;
       updateStatusLine();
