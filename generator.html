@@ -93,72 +93,82 @@
         </div>
 
         <!-- 2. FORMAT I OPCJE ANIMACJI -->
-        <div class="card">
+       <!-- 2. FORMAT I OPCJE ANIMACJI -->
+        <div class="card" id="settingsCard">
           <div class="section-head">
             <div class="section-head-left">
               <span class="step-badge">2</span>
               <span class="section-title" data-i18n="secSettings">Video Format &amp; Animation</span>
             </div>
+            <div class="section-head-actions">
+              <button type="button" class="collapse-btn" id="collapseSettingsBtn" aria-expanded="true" title="Toggle section">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+            </div>
           </div>
 
-          <div class="aspect-row">
-            <div class="aspect-group">
-              <span class="aspect-label" data-i18n="lblFormat">Aspect:</span>
-              <div class="aspect-tiles" role="group" aria-label="Aspect ratio">
-                <button type="button" class="ratio-tile active" data-aspect="1600x900" data-i18n-title="optLand" title="16:9 (Landscape)">
-                  <svg width="24" height="20" viewBox="0 0 24 20" aria-hidden="true"><rect x="2" y="4.375" width="20" height="11.25" rx="1.8"/></svg>
-                  <span>16:9</span>
-                </button>
-                <button type="button" class="ratio-tile" data-aspect="1080x1920" data-i18n-title="optPort" title="9:16 (Reels / Shorts)">
-                  <svg width="20" height="22" viewBox="0 0 20 22" aria-hidden="true"><rect x="4.375" y="1" width="11.25" height="20" rx="1.8"/></svg>
-                  <span>9:16</span>
-                </button>
-                <button type="button" class="ratio-tile" data-aspect="1080x1080" data-i18n-title="optSq" title="1:1 (Square)">
-                  <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="1.8"/></svg>
-                  <span>1:1</span>
-                </button>
+          <div class="collapsible-body" id="settingsCardBody">
+            <div class="aspect-row">
+              <div class="aspect-group">
+                <span class="aspect-label" data-i18n="lblFormat">Aspect:</span>
+                <div class="aspect-tiles" role="group" aria-label="Aspect ratio">
+                  <button type="button" class="ratio-tile active" data-aspect="1600x900" data-i18n-title="optLand" title="16:9 (Landscape)">
+                    <svg width="24" height="20" viewBox="0 0 24 20" aria-hidden="true"><rect x="2" y="4.375" width="20" height="11.25" rx="1.8"/></svg>
+                    <span>16:9</span>
+                  </button>
+                  <button type="button" class="ratio-tile" data-aspect="1080x1920" data-i18n-title="optPort" title="9:16 (Reels / Shorts)">
+                    <svg width="20" height="22" viewBox="0 0 20 22" aria-hidden="true"><rect x="4.375" y="1" width="11.25" height="20" rx="1.8"/></svg>
+                    <span>9:16</span>
+                  </button>
+                  <button type="button" class="ratio-tile" data-aspect="1080x1080" data-i18n-title="optSq" title="1:1 (Square)">
+                    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="1.8"/></svg>
+                    <span>1:1</span>
+                  </button>
+                </div>
               </div>
-            </div>
-            <label class="field"><span data-i18n="lblDur">Duration (s):</span>
-              <input id="inDuration" type="number" min="1" max="300" step="1" value="15" />
-            </label>
-          </div>
-
-          <div class="divider"></div>
-
-          <div class="inputs">
-            <div class="field-with-help">
-              <label class="field disabled-field" id="timeSyncWrap"><span data-i18n="lblTimeSync">Multi-track animation:</span>
-                <select id="inTimeSync" disabled>
-                  <option value="clock" selected data-i18n="optClock">Start time from GPX</option>
-                  <option value="relative" data-i18n="optRel">Simultaneous start</option>
-                </select>
+              <label class="field"><span data-i18n="lblDur">Duration (s):</span>
+                <input id="inDuration" type="number" min="1" max="300" step="1" value="15" />
               </label>
-              <button type="button" class="help-tip-btn" data-help="timeSync" aria-label="Help: Start time from GPX" aria-expanded="false">?</button>
             </div>
-            <div class="field-with-help">
-              <label class="field disabled-field" id="multiDayToggleWrap">
-                <input id="inMultiDay" type="checkbox" disabled />
-                <span data-i18n="lblMultiDay">Multi-day trip</span>
+
+            <div class="divider"></div>
+
+            <div class="inputs">
+              <div class="field-with-help">
+                <label class="field disabled-field" id="timeSyncWrap"><span data-i18n="lblTimeSync">Multi-track animation:</span>
+                  <select id="inTimeSync" disabled>
+                    <option value="clock" selected data-i18n="optClock">Start time from GPX</option>
+                    <option value="relative" data-i18n="optRel">Simultaneous start</option>
+                  </select>
+                </label>
+                <button type="button" class="help-tip-btn" data-help="timeSync" aria-label="Help: Start time from GPX" aria-expanded="false">?</button>
+              </div>
+              <div class="field-with-help">
+                <label class="field disabled-field" id="multiDayToggleWrap">
+                  <input id="inMultiDay" type="checkbox" disabled />
+                  <span data-i18n="lblMultiDay">Multi-day trip</span>
+                </label>
+                <button type="button" class="help-tip-btn" data-help="multiDay" aria-label="Help: Multi-day trip" aria-expanded="false">?</button>
+              </div>
+              <label class="field" id="paceToggleWrap">
+                <input id="inUseGpxPace" type="checkbox" checked />
+                <span data-i18n="lblUseGpxPace">GPX pace &amp; pauses</span>
               </label>
-              <button type="button" class="help-tip-btn" data-help="multiDay" aria-label="Help: Multi-day trip" aria-expanded="false">?</button>
+              <label class="field">
+                <input id="inShowElev" type="checkbox" checked />
+                <span data-i18n="lblElev">Elevation chart</span>
+              </label>
+              <label class="field" id="hMaxToggleWrap">
+                <input id="inShowHMax" type="checkbox" checked />
+                <span data-i18n="lblHMax">Max elevation on chart</span>
+              </label>
+              <label class="field">
+                <input id="inShowLegend" type="checkbox" />
+                <span data-i18n="lblLegend">Logs</span>
+              </label>
             </div>
-            <label class="field">
-              <input id="inShowElev" type="checkbox" checked />
-              <span data-i18n="lblElev">Elevation chart</span>
-            </label>
-            <label class="field" id="hMaxToggleWrap">
-              <input id="inShowHMax" type="checkbox" checked />
-              <span data-i18n="lblHMax">Max elevation on chart</span>
-            </label>
-            <label class="field" id="paceToggleWrap">
-              <input id="inUseGpxPace" type="checkbox" />
-              <span data-i18n="lblUseGpxPace">GPX pace &amp; pauses</span>
-            </label>
-            <label class="field">
-              <input id="inShowLegend" type="checkbox" />
-              <span data-i18n="lblLegend">Logs</span>
-            </label>
           </div>
         </div>
 
