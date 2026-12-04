@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <title>GPX Alive – GPX to Video Animation Maker</title>
+  <meta name="description" content="Free GPX to video animation maker. Upload one or many GPX tracks, add POIs and export 60 FPS videos for Reels, Shorts and YouTube. Runs in your browser." />
+  <link rel="icon" type="image/svg+xml" href="./logo.svg" />
+  <link rel="stylesheet" href="./generator.css" />
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="./maps.js"></script>
+</head>
+<body>
+
+  <!-- GÓRNA BELKA (ZAWSZE NA GÓRZE) -->
+  <header>
+    <div class="container nav">
+      <a href="./index.html" class="brand">
+        <div class="brand-badge">
+          <svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="GPX Alive logo - GPX to video animation maker">
+            <defs>
+              <linearGradient id="navLogoGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#fb923c" />
+                <stop offset="100%" stop-color="#ea580c" />
+              </linearGradient>
+            </defs>
+            <rect width="64" height="64" rx="16" fill="url(#navLogoGrad)" />
+            <path d="M16 46 C16 30, 46 38, 47 19" fill="none" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round" />
+            <circle cx="16" cy="46" r="4.5" fill="#ffffff" />
+            <circle cx="47" cy="19" r="6.8" fill="#0f1b18" stroke="#ffffff" stroke-width="4" />
+          </svg>
+        </div>
+        <span>GPX Alive</span>
+      </a>
+
+      <div class="nav-actions">
+        <button type="button" class="btn btn-faq" id="faqOpenBtn" aria-expanded="false" aria-controls="faqDrawer" data-i18n="navFaqBtn">? FAQ</button>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn active" data-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-lang="pl">PL</button>
+        </div>
+        <a href="https://buycoffee.to/radekpiotrowski" target="_blank" rel="noopener" class="btn btn-coffee" data-i18n="navCoffee">☕ Buy me a coffee</a>
+      </div>
+    </div>
+  </header>
+
+  <input id="fileInput" type="file" accept=".gpx,.zip,application/gpx+xml,application/zip,application/x-zip-compressed,text/xml" multiple />
+  <input id="slotFileInput" type="file" accept=".gpx,.zip,application/gpx+xml,application/zip,application/x-zip-compressed,text/xml" multiple />
+  <input id="photoFileInput" type="file" accept="image/*" />
+
+  <div class="page-shell">
+    <div class="status-banner" id="statusText"></div>
+
+    <!-- STUDIO 2-KOLUMNOWE -->
+    <div class="workspace">
+
+      <!-- LEWA KOLUMNA -->
+      <div class="left-panel">
+
+        <!-- 1. TRASY GPX -->
+        <div class="card" id="tracksCard">
+          <div class="section-head">
+            <div class="section-head-left">
+              <span class="step-badge">1</span>
+              <span class="section-title" data-i18n="secTracks">GPX Tracks</span>
+            </div>
+            <div class="section-head-actions">
+              <button type="button" class="action compact-btn reset-btn" id="resetBtn" disabled>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="3 6 5 6 21 6"></polyline>
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                  <path d="M10 11v6"></path>
+                  <path d="M14 11v6"></path>
+                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+                </svg>
+                <span data-i18n="btnReset">Reset</span>
+              </button>
+              <button type="button" class="collapse-btn" id="collapseTracksBtn" aria-expanded="true" title="Toggle section">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="tracks-summary" id="tracksSummary"></div>
+
+          <div class="collapsible-body" id="tracksCardBody">
+            <div class="section-hint" data-i18n="secTracksHint">Drag ⋮⋮ cards to reorder</div>
+            <div class="slots-grid" id="slotsGrid"></div>
+          </div>
+        </div>
+
+        <!-- 2. FORMAT I OPCJE ANIMACJI -->
+        <div class="card" id="settingsCard">
+          <div class="section-head">
+            <div class="section-head-left">
+              <span class="step-badge">2</span>
+              <span class="section-title" data-i18n="secSettings">Video Format &amp; Animation</span>
+            </div>
+            <div class="section-head-actions">
+              <button type="button" class="collapse-btn" id="collapseSettingsBtn" aria-expanded="true" title="Toggle section">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="collapsible-body" id="settingsCardBody">
+            <div class="aspect-row">
+              <div class="aspect-group">
+                <span class="aspect-label" data-i18n="lblFormat">Aspect:</span>
+                <div class="aspect-tiles" role="group" aria-label="Aspect ratio">
+                  <button type="button" class="ratio-tile active" data-aspect="1600x900" data-i18n-title="optLand" title="16:9 (Landscape)">
+                    <svg width="24" height="20" viewBox="0 0 24 20" aria-hidden="true"><rect x="2" y="4.375" width="20" height="11.25" rx="1.8"/></svg>
+                    <span>16:9</span>
+                  </button>
+                  <button type="button" class="ratio-tile" data-aspect="1080x1920" data-i18n-title="optPort" title="9:16 (Reels / Shorts)">
+                    <svg width="20" height="22" viewBox="0 0 20 22" aria-hidden="true"><rect x="4.375" y="1" width="11.25" height="20" rx="1.8"/></svg>
+                    <span>9:16</span>
+                  </button>
+                  <button type="button" class="ratio-tile" data-aspect="1080x1080" data-i18n-title="optSq" title="1:1 (Square)">
+                    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="2.5" width="15" height="15" rx="1.8"/></svg>
+                    <span>1:1</span>
+                  </button>
+                </div>
+              </div>
+              <label class="field"><span data-i18n="lblDur">Duration (s):</span>
+                <input id="inDuration" type="number" min="1" max="300" step="1" value="15" />
+              </label>
+            </div>
+
+            <div class="divider"></div>
+
+            <div class="inputs">
+              <div class="field-with-help">
+                <label class="field disabled-field" id="timeSyncWrap"><span data-i18n="lblTimeSync">Multi-track animation:</span>
+                  <select id="inTimeSync" disabled>
+                    <option value="clock" selected data-i18n="optClock">Start time from GPX</option>
+                    <option value="relative" data-i18n="optRel">Simultaneous start</option>
+                  </select>
+                </label>
+                <button type="button" class="help-tip-btn" data-help="timeSync" aria-label="Help: Start time from GPX" aria-expanded="false">?</button>
+              </div>
+              <div class="field-with-help">
+                <label class="field disabled-field" id="multiDayToggleWrap">
+                  <input id="inMultiDay" type="checkbox" disabled />
+                  <span data-i18n="lblMultiDay">Multi-day trip</span>
+                </label>
+                <button type="button" class="help-tip-btn" data-help="multiDay" aria-label="Help: Multi-day trip" aria-expanded="false">?</button>
+              </div>
+              <label class="field">
+                <input id="inShowElev" type="checkbox" checked />
+                <span data-i18n="lblElev">Elevation chart</span>
+              </label>
+              <label class="field" id="hMaxToggleWrap">
+                <input id="inShowHMax" type="checkbox" checked />
+                <span data-i18n="lblHMax">Max elevation on chart</span>
+              </label>
+              <label class="field" id="paceToggleWrap">
+                <input id="inUseGpxPace" type="checkbox" />
+                <span data-i18n="lblUseGpxPace">GPX pace &amp; pauses</span>
+              </label>
+              <label class="field">
+                <input id="inShowLegend" type="checkbox" />
+                <span data-i18n="lblLegend">Logs</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. POI NA MAPIE -->
+        <div class="card" id="poisCard">
+          <div class="section-head">
+            <div class="section-head-left">
+              <span class="step-badge">3</span>
+              <span class="section-title" data-i18n="secPois">POIs on map (optional)</span>
+            </div>
+            <div class="section-head-actions">
+              <button type="button" class="collapse-btn" id="collapsePoisBtn" aria-expanded="true" title="Toggle section">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="collapsible-body" id="poisCardBody">
+            <div class="inputs">
+              <label class="field">
+                <input id="inShowPoi" type="checkbox" checked />
+                <span data-i18n="lblPois">Show POIs</span>
+              </label>
+              <label class="field">
+                <input id="inShowPoiLabels" type="checkbox" checked />
+                <span data-i18n="lblPoiLabels">POI labels</span>
+              </label>
+              <label class="field">
+                <input id="inShowPoiOnElev" type="checkbox" checked />
+                <span data-i18n="lblPoiOnElev">POI on chart</span>
+              </label>
+              <label class="field">
+                <span data-i18n="lblPoiSize">POI size:</span>
+                <input id="inPoiScale" type="range" min="0.4" max="2.5" step="0.1" value="1" />
+                <span id="poiScaleVal" style="color: var(--text); font-weight: 700; min-width: 34px;">100%</span>
+              </label>
+            </div>
+            <div class="pois-grid" id="poisGrid"></div>
+          </div>
+        </div>
+
+        <!-- 4. PODSUMOWANIE -->
+        <div class="card" id="summaryCard">
+          <div class="section-head">
+            <div class="section-head-left">
+              <span class="step-badge">4</span>
+              <span class="section-title" data-i18n="secSummary">Summary</span>
+            </div>
+            <div class="section-head-actions">
+              <button type="button" class="collapse-btn" id="collapseSummaryBtn" aria-expanded="true" title="Toggle section">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="collapsible-body" id="summaryCardBody">
+            <div class="inputs">
+              <label class="field">
+                <input id="inShowSummary" type="checkbox" checked />
+                <span data-i18n="lblShowSummary">Add summary</span>
+              </label>
+            </div>
+            <div class="summary-options" id="summaryOptionsWrap">
+              <label class="summary-name-field">
+                <span data-i18n="lblSummaryName">Name:</span>
+                <input id="inSummaryName" type="text" class="slot-name-input" maxlength="60" placeholder="Custom title (optional)" data-i18n-placeholder="phSummaryName" />
+              </label>
+              <div class="inputs">
+                <label class="field">
+                  <input id="inSummaryDist" type="checkbox" checked />
+                  <span data-i18n="lblSummaryDist">Distance (km)</span>
+                </label>
+                <label class="field">
+                  <input id="inSummaryGain" type="checkbox" checked />
+                  <span data-i18n="lblSummaryGain">Elevation gain</span>
+                </label>
+                <label class="field">
+                  <input id="inSummaryAvgSpeed" type="checkbox" />
+                  <span data-i18n="lblSummaryAvgSpeed">Average speed</span>
+                </label>
+                <label class="field">
+                  <input id="inSummaryTime" type="checkbox" />
+                  <span data-i18n="lblSummaryTime">Ride time (hh:mm)</span>
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- PRAWA KOLUMNA: MAPA + STEROWANIE + PODGLĄD + EKSPORT -->
+      <div class="right-panel">
+
+        <div class="map-bar" id="mapBar">
+          <div class="map-bar-left">
+            <span class="map-bar-label" data-i18n="lblMap">Map:</span>
+            <div class="map-pills" id="mapPills" role="group" aria-label="Map style"></div>
+          </div>
+
+          <div class="photo-toolbar" id="photoToolbar" hidden>
+            <div class="photo-toolbar-actions">
+              <button type="button" class="action compact-btn" id="photoChangeBtn" data-i18n="btnPhotoChange">🖼 Change photo</button>
+              <button type="button" class="action compact-btn" id="photoCropBtn" data-i18n="btnPhotoCrop">✂ Adjust frame</button>
+              <button type="button" class="action compact-btn photo-del-btn" id="photoRemoveBtn" data-i18n-title="tipPhotoRemove" title="Remove custom photo">×</button>
+            </div>
+            <label class="field photo-dim-field">
+              <span data-i18n="lblPhotoDim">Dim:</span>
+              <input id="inPhotoDim" type="range" min="0" max="75" step="5" value="25" />
+              <span id="photoDimVal" style="color: var(--text); font-weight: 700; min-width: 34px;">25%</span>
+            </label>
+          </div>
+
+          <div class="map-pause-row">
+            <button type="button" class="action compact-btn pause-main-btn" id="pauseBtn" disabled data-i18n="btnPause">⏸ Pause</button>
+          </div>
+        </div>
+
+        <div class="stage-wrap empty-stage" id="dropZone">
+          <div id="mlMapWrap"><div id="mlMap"></div></div>
+          <canvas id="canvas" width="1600" height="900"></canvas>
+          <div class="drop-overlay" id="dropOverlay">
+            <div class="drop-box">
+              <h2 data-i18n="previewEmptyTitle">Animation preview will appear here</h2>
+              <p data-i18n-html="previewEmptySub">Upload one or more <b>.gpx</b> files or a <b>.zip</b> in Step 1 (or drag &amp; drop them here).</p>
+              <p class="drop-privacy-note" data-i18n="previewPrivacyNote">100% private in your browser • Supports files from Strava, Garmin, Komoot, Veloplanner &amp; .zip archives</p>
+              <button type="button" class="sample-gpx-btn sample-gpx-overlay" id="sampleBtnOverlay" data-i18n="btnSampleGpx">✨ No file? Try a sample GPX</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card export-card">
+          <button type="button" class="action primary export-main-btn" id="recordBtn" disabled data-i18n="btnGenerate">Generate video</button>
+        </div>
+
+      </div>
+
+    </div>
+
+    <footer>
+      <span data-i18n="footerTxt">© GPX Alive, created by Radek Piotrowski</span>
+      <span>•</span>
+      <a href="./index.html" data-i18n="footerHome">Home</a>
+      <span>•</span>
+      <span>© OpenStreetMap contributors, OpenTopoMap, CyclOSM, Esri</span>
+    </footer>
+  </div>
+
+  <!-- WYSUWANY PANEL FAQ -->
+  <div class="faq-backdrop" id="faqBackdrop" aria-hidden="true"></div>
+  <aside class="faq-drawer" id="faqDrawer" role="dialog" aria-modal="true" aria-labelledby="faqDrawerTitle" aria-hidden="true">
+    <div class="faq-drawer-head">
+      <h2 id="faqDrawerTitle" data-i18n="faqTitle">Quick Help &amp; FAQ</h2>
+      <button type="button" class="faq-close-btn" id="faqCloseBtn" aria-label="Close">×</button>
+    </div>
+    <div class="faq-drawer-body">
+      <details class="faq-card" open>
+        <summary data-i18n="faqQ1">Where can I get a GPX file?</summary>
+        <p data-i18n-html="faqA1"></p>
+      </details>
+      <details class="faq-card" open>
+        <summary data-i18n="faqQ2">Are my routes uploaded anywhere?</summary>
+        <p data-i18n-html="faqA2"></p>
+      </details>
+      <details class="faq-card">
+        <summary data-i18n="faqQ3">What is the difference between GPX start time, simultaneous start and multi-day trip?</summary>
+        <p data-i18n-html="faqA3"></p>
+      </details>
+      <details class="faq-card">
+        <summary data-i18n="faqQ4">How do I add or move POI markers?</summary>
+        <p data-i18n-html="faqA4"></p>
+      </details>
+    </div>
+    <div class="faq-drawer-foot">
+      <a href="./index.html#demo" class="faq-home-link" data-i18n="faqMoreLink">See video examples on Home page →</a>
+    </div>
+  </aside>
+
+  <!-- DYMEK PODPOWIEDZI (?) -->
+  <div class="help-popover" id="helpPopover" role="tooltip" hidden>
+    <button type="button" class="help-popover-close" id="helpPopoverClose" aria-label="Close">×</button>
+    <div class="help-popover-content" id="helpPopoverContent"></div>
+  </div>
+
+  <!-- MODAL DOPASOWANIA ZDJĘCIA (MASKA PROPORCJI) -->
+  <div class="photo-modal-backdrop" id="photoEditorBackdrop" hidden>
+    <div class="photo-modal" id="photoEditorModal" role="dialog" aria-modal="true" aria-labelledby="photoEditorTitle">
+      <div class="photo-modal-head">
+        <h2 id="photoEditorTitle" data-i18n="photoModalTitle">Adjust photo to video frame</h2>
+        <button type="button" class="faq-close-btn" id="photoModalCloseBtn" aria-label="Close">×</button>
+      </div>
+      <div class="photo-modal-stage" id="photoEditorStage">
+        <canvas id="photoEditorCanvas"></canvas>
+        <div class="photo-modal-hint" data-i18n="photoModalHint">Drag photo to position • Scroll or pinch to zoom</div>
+      </div>
+      <div class="photo-modal-controls">
+        <div class="photo-mode-switch" role="group" aria-label="Fit mode">
+          <button type="button" class="photo-mode-btn active" data-fit="cover" data-i18n="photoFitCover">Fill frame</button>
+          <button type="button" class="photo-mode-btn" data-fit="blur" data-i18n="photoFitBlur">Whole + blurred bg</button>
+        </div>
+        <div class="photo-sliders-row">
+          <label class="field">
+            <span data-i18n="lblPhotoZoom">Zoom:</span>
+            <input id="inPhotoModalZoom" type="range" min="1" max="3.5" step="0.02" value="1" />
+            <span id="photoModalZoomVal" style="color: var(--text); font-weight: 700; min-width: 40px;">100%</span>
+          </label>
+          <label class="field">
+            <span data-i18n="lblPhotoDim">Dim:</span>
+            <input id="inPhotoModalDim" type="range" min="0" max="75" step="5" value="25" />
+            <span id="photoModalDimVal" style="color: var(--text); font-weight: 700; min-width: 34px;">25%</span>
+          </label>
+          <button type="button" class="action compact-btn" id="photoRotateBtn" data-i18n="btnPhotoRotate">↻ Rotate 90°</button>
+          <button type="button" class="action compact-btn" id="photoResetCropBtn" data-i18n="btnPhotoReset">Reset</button>
+        </div>
+      </div>
+      <div class="photo-modal-foot">
+        <button type="button" class="action" id="photoCancelBtn" data-i18n="btnCancel">Cancel</button>
+        <button type="button" class="action primary" id="photoApplyBtn" data-i18n="btnApply">Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./i18n.js"></script>
+  <script src="./gpx-parser.js"></script>
+  <script src="./renderer.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
