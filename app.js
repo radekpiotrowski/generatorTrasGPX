@@ -36,6 +36,8 @@
 
   const tracksCard = document.getElementById('tracksCard');
   const collapseTracksBtn = document.getElementById('collapseTracksBtn');
+  const settingsCard = document.getElementById('settingsCard');
+  const collapseSettingsBtn = document.getElementById('collapseSettingsBtn');
   const poisCard = document.getElementById('poisCard');
   const collapsePoisBtn = document.getElementById('collapsePoisBtn');
   const summaryCard = document.getElementById('summaryCard');
@@ -406,6 +408,14 @@
   collapseTracksBtn.addEventListener('click', () => {
     const collapsed = tracksCard.classList.toggle('collapsed');
     collapseTracksBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  });
+
+  collapseSettingsBtn.addEventListener('click', () => {
+    const collapsed = settingsCard.classList.toggle('collapsed');
+    collapseSettingsBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    if (collapsed && activeHelpBtn && settingsCard.contains(activeHelpBtn)) {
+      closeHelpPopover();
+    }
   });
 
   collapsePoisBtn.addEventListener('click', () => {
