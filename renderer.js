@@ -627,7 +627,6 @@
     const promises = [];
     const seen = new Set();
 
-    // Najpierw lekka warstwa bazowa (tileZ - 2), żeby tło było widoczne natychmiast nawet przy wolnych serwerach
     const mainZ = Math.max(2, Math.min(provider.maxZ, Math.round(overviewCam.z)));
     if (mainZ >= 5) {
       const baseZ = Math.max(2, Math.min(13, mainZ - 2));
@@ -644,7 +643,7 @@
     const cams = [
       overviewCam,
       getCameraAtTime(0.5),
-      { wx: overviewCam.wx, wy: overviewCam.wy, z: Math.max(2, overviewCam.z - 0.28) }
+      { wx: overviewCam.wx, wy: overviewCam.wy, z: Math.max(2, overviewCam.z - 0.25) }
     ];
     for (const cam of cams) {
       for (const t of getVisibleTilesForCamera(state, cam, mapW, mapH)) {
@@ -877,4 +876,1324 @@
       ctx.moveTo(x + r * 0.5, y); ctx.lineTo(x + r * 1.4, y);
       ctx.moveTo(x, y - r * 1.4); ctx.lineTo(x, y - r * 0.5);
       ctx.moveTo(x, y + r * 0.5); ctx.lineTo(x, y + r * 1.4);
-      ctx.
+      ctx.stroke();
+      ctx.fillStyle = hex;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function getHMaxMetrics(fx, fy, rawEle, unitSize, py0, W, padR) {
+    const poleH = Math.max(13, Math.round(unitSize * 0.010));
+    const flagW = Math.max(10, Math.round(unitSize * 0.0072));
+    const flagH = Math.max(7, Math.round(unitSize * 0.0052));
+    const fontSize = Math.max(10, Math.round(unitSize * 0.0072));
+    const label = `${Math.round(rawEle)} m`;
+    const topY = Math.max(py0 + 4, fy - poleH);
+
+    ctx.save();
+    ctx.font = `800 ${fontSize}px Inter, system-ui, sans-serif`;
+    const textW = ctx.measureText(label).width;
+    ctx.restore();
+
+    const textX = Math.min(W - padR - textW - 2, fx + flagW + 5);
+    const textY = topY + flagH * 0.5;
+    const box = {
+      x0: fx - 3,
+      x1: textX + textW + 3,
+      y0: topY - 3,
+      y1: fy + 2
+    };
+    return { fx, fy, poleH, flagW, flagH, fontSize, label, topY, textX, textY, box };
+  }
+
+  function drawHMaxFlagFromMetrics(m) {
+    ctx.save();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(m.fx, m.fy, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(m.fx, m.fy);
+    ctx.lineTo(m.fx, m.topY);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = 'rgba(11, 19, 17, 0.75)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(m.fx, m.topY);
+    ctx.lineTo(m.fx + m.flagW, m.topY + m.flagH * 0.35);
+    ctx.lineTo(m.fx, m.topY + m.flagH);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = `800 ${m.fontSize}px Inter, system-ui, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = 'rgba(11, 19, 17, 0.92)';
+    ctx.strokeText(m.label, m.textX, m.textY);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(m.label, m.textX, m.textY);
+    ctx.restore();
+  }
+
+  function drawPin(x, y, unitSize, colorHex, label) {
+    const r = label ? unitSize * 0.0085 : unitSize * 0.0065;
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+    ctx.beginPath();
+    ctx.arc(x, y, r + 2.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = colorHex;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+    if (label) {
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `800 ${Math.round(r * 1.15)}px Inter, system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, x, y + 0.5);
+    }
+    ctx.restore();
+  }
+
+  function drawGpxAliveIcon(targetCtx, ix, iy, iconSize) {
+    const grad = targetCtx.createLinearGradient(ix, iy, ix + iconSize, iy + iconSize);
+    grad.addColorStop(0, '#fb923c');
+    grad.addColorStop(1, '#ea580c');
+
+    targetCtx.fillStyle = grad;
+    targetCtx.beginPath();
+    targetCtx.roundRect(ix, iy, iconSize, iconSize, iconSize * 0.25);
+    targetCtx.fill();
+
+    targetCtx.strokeStyle = '#ffffff';
+    targetCtx.lineWidth = Math.max(1.4, iconSize * 0.09);
+    targetCtx.lineCap = 'round';
+    targetCtx.beginPath();
+    targetCtx.moveTo(ix + iconSize * 0.25, iy + iconSize * 0.72);
+    targetCtx.bezierCurveTo(
+      ix + iconSize * 0.25, iy + iconSize * 0.47,
+      ix + iconSize * 0.72, iy + iconSize * 0.59,
+      ix + iconSize * 0.73, iy + iconSize * 0.30
+    );
+    targetCtx.stroke();
+
+    targetCtx.fillStyle = '#ffffff';
+    targetCtx.beginPath();
+    targetCtx.arc(ix + iconSize * 0.25, iy + iconSize * 0.72, iconSize * 0.072, 0, Math.PI * 2);
+    targetCtx.fill();
+
+    targetCtx.fillStyle = '#0f1b18';
+    targetCtx.strokeStyle = '#ffffff';
+    targetCtx.lineWidth = Math.max(1.0, iconSize * 0.062);
+    targetCtx.beginPath();
+    targetCtx.arc(ix + iconSize * 0.73, iy + iconSize * 0.30, iconSize * 0.105, 0, Math.PI * 2);
+    targetCtx.fill();
+    targetCtx.stroke();
+  }
+
+  function buildWatermarkCanvas(badgeH) {
+    if (cachedWmCanvas && cachedWmH === badgeH) return cachedWmCanvas;
+    const tmp = document.createElement('canvas');
+    const tCtx = tmp.getContext('2d');
+
+    const padX = Math.round(badgeH * 0.24);
+    const iconSize = Math.round(badgeH * 0.66);
+    const gap = Math.round(badgeH * 0.24);
+    const fontSize = Math.round(badgeH * 0.44);
+
+    tCtx.font = `800 ${fontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+    const textW = tCtx.measureText('GPX Alive').width;
+    const badgeW = Math.round(padX + iconSize + gap + textW + padX * 1.25);
+    const radius = Math.round(badgeH * 0.26);
+
+    tmp.width = badgeW + 4;
+    tmp.height = badgeH + 4;
+    const ox = 2, oy = 2;
+
+    tCtx.fillStyle = 'rgba(11, 19, 17, 0.88)';
+    tCtx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+    tCtx.lineWidth = 1.4;
+    tCtx.beginPath();
+    tCtx.roundRect(ox, oy, badgeW, badgeH, radius);
+    tCtx.fill();
+    tCtx.stroke();
+
+    const ix = ox + padX;
+    const iy = oy + (badgeH - iconSize) / 2;
+    drawGpxAliveIcon(tCtx, ix, iy, iconSize);
+
+    tCtx.font = `800 ${fontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+    tCtx.fillStyle = '#ffffff';
+    tCtx.textAlign = 'left';
+    tCtx.textBaseline = 'middle';
+    tCtx.fillText('GPX Alive', ix + iconSize + gap, oy + badgeH / 2 + 0.5);
+
+    cachedWmCanvas = tmp;
+    cachedWmH = badgeH;
+    return tmp;
+  }
+
+  function getWatermarkRect(W, H, unitSize, isPortrait, mapY, mapH) {
+    const badgeH = Math.max(28, Math.round(unitSize * 0.023));
+    const wm = buildWatermarkCanvas(badgeH);
+    const pad = Math.max(12, Math.round(unitSize * 0.012));
+
+    const wmX = pad;
+    const bottomLimit = isPortrait
+      ? Math.min(mapY + mapH - pad, H - Math.round(H * 0.22))
+      : (mapY + mapH - pad);
+    const wmY = Math.max(mapY + pad, bottomLimit - wm.height);
+
+    return {
+      wm,
+      wmX,
+      wmY,
+      rect: { x0: wmX, x1: wmX + wm.width, y0: wmY, y1: wmY + wm.height }
+    };
+  }
+
+  function drawWatermark(W, H, unitSize, isPortrait, mapY, mapH) {
+    const { wm, wmX, wmY } = getWatermarkRect(W, H, unitSize, isPortrait, mapY, mapH);
+    ctx.save();
+    ctx.globalAlpha = 0.65;
+    ctx.drawImage(wm, wmX, wmY);
+    ctx.restore();
+  }
+
+  /* =========================================================
+     PLAKIETKA KOŃCOWA (PODSUMOWANIE) + BEZKOLIZYJNE USTAWIENIE
+     ========================================================= */
+  function getSummaryStats(state) {
+    const active = state.getActiveSlots();
+    if (!active.length || !state.ui.showSummary) return null;
+
+    const multiDay = state.isMultiDayActive();
+    const t = state.tr();
+
+    let totalKm = 0;
+    let totalGain = 0;
+    let totalDurMs = 0;
+    let hasEle = false;
+    let hasRealTime = true;
+
+    if (multiDay || active.length === 1) {
+      for (const s of active) {
+        const trk = s.track;
+        totalKm += trk.totalKm;
+        if (trk.hasEle) {
+          totalGain += trk.gain;
+          hasEle = true;
+        }
+        totalDurMs += trk.durationMs;
+        if (!trk.hasRealTime) hasRealTime = false;
+      }
+    } else {
+      const trk = active[0].track;
+      totalKm = trk.totalKm;
+      hasEle = trk.hasEle;
+      totalGain = trk.hasEle ? trk.gain : 0;
+      totalDurMs = trk.durationMs;
+      hasRealTime = trk.hasRealTime;
+    }
+
+    const items = [];
+    if (state.ui.summaryDist) {
+      items.push({
+        label: t.sumDist || 'DISTANCE',
+        value: totalKm.toFixed(1),
+        unit: 'km'
+      });
+    }
+    if (state.ui.summaryGain) {
+      items.push({
+        label: t.sumGain || 'ELEV. GAIN',
+        value: hasEle ? `↑ ${Math.round(totalGain)}` : '—',
+        unit: hasEle ? 'm' : ''
+      });
+    }
+    if (state.ui.summaryAvgSpeed) {
+      const hours = Math.max(1 / 3600, totalDurMs / 3600000);
+      const avgKmh = totalKm / hours;
+      items.push({
+        label: t.sumSpeed || 'AVG SPEED',
+        value: `${hasRealTime ? '' : '~'}${avgKmh.toFixed(1)}`,
+        unit: 'km/h'
+      });
+    }
+    if (state.ui.summaryTime) {
+      const totalMin = Math.round(totalDurMs / 60000);
+      const hh = Math.floor(totalMin / 60);
+      const mm = totalMin % 60;
+      items.push({
+        label: t.sumTime || 'TIME',
+        value: `${hasRealTime ? '' : '~'}${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`,
+        unit: ''
+      });
+    }
+
+    const title = (state.ui.summaryName || '').trim();
+    if (!title && items.length === 0) return null;
+    return { title, items };
+  }
+
+  function getSummaryCardLayout(vp, summaryData) {
+    const { unitSize, mapW, isPortrait } = vp;
+    const count = summaryData.items.length;
+    const cols = count === 0 ? 0 : (isPortrait && count === 4 ? 2 : count);
+    const rows = cols > 0 ? Math.ceil(count / cols) : 0;
+
+    const padX = Math.max(14, Math.round(unitSize * 0.011));
+    const padY = Math.max(12, Math.round(unitSize * 0.010));
+    const gap = Math.max(8, Math.round(unitSize * 0.0058));
+
+    const logoSize = Math.max(20, Math.round(unitSize * 0.015));
+    const brandFontSize = Math.max(11, Math.round(unitSize * 0.0085));
+    const titleFontSize = Math.max(14, Math.round(unitSize * 0.011));
+    const labelFontSize = Math.max(9, Math.round(unitSize * 0.0062));
+    const valueFontSize = Math.max(16, Math.round(unitSize * 0.0125));
+    const unitFontSize = Math.max(10, Math.round(unitSize * 0.0076));
+
+    const tileH = cols > 0 ? Math.max(46, Math.round(unitSize * 0.036)) : 0;
+    const prefTileW = cols > 0 ? Math.max(84, Math.round(unitSize * (cols >= 4 ? 0.062 : 0.068))) : 0;
+    const minCardW = Math.max(210, Math.round(unitSize * 0.165));
+    const rawCardW = cols > 0
+      ? Math.max(minCardW, padX * 2 + cols * prefTileW + (cols - 1) * gap)
+      : Math.max(220, Math.round(unitSize * 0.21));
+    const cardW = Math.min(mapW - 24, rawCardW);
+    const tileW = cols > 0 ? Math.floor((cardW - padX * 2 - (cols - 1) * gap) / cols) : 0;
+
+    let contentH = padY + logoSize;
+    let titleOffsetY = 0;
+    if (summaryData.title) {
+      titleOffsetY = contentH + Math.round(unitSize * 0.006);
+      contentH = titleOffsetY + titleFontSize + Math.round(unitSize * 0.002);
+    }
+
+    let sepY = 0;
+    let gridTopY = 0;
+    if (rows > 0) {
+      sepY = contentH + Math.round(unitSize * 0.0075);
+      gridTopY = sepY + Math.round(unitSize * 0.0075);
+      contentH = gridTopY + rows * tileH + (rows - 1) * gap;
+    }
+
+    const cardH = contentH + padY;
+
+    return {
+      cardW,
+      cardH,
+      padX,
+      padY,
+      gap,
+      cols,
+      rows,
+      tileW,
+      tileH,
+      logoSize,
+      brandFontSize,
+      titleFontSize,
+      labelFontSize,
+      valueFontSize,
+      unitFontSize,
+      titleOffsetY,
+      sepY,
+      gridTopY
+    };
+  }
+
+  function evaluateSummaryCandidate(cand, cam, state, vp, uiObstacles) {
+    const { mapY, mapW, mapH } = vp;
+    const pxScale = Math.pow(2, cam.z) * 256;
+    const toScreen = (wx, wy) => ({
+      x: mapW / 2 + (wx - cam.wx) * pxScale,
+      y: mapY + mapH / 2 + (wy - cam.wy) * pxScale
+    });
+
+    let uiPenalty = 0;
+    for (const obs of uiObstacles) {
+      if (rectsOverlap(cand, obs, 8)) uiPenalty += 50000;
+    }
+
+    const box = {
+      x0: cand.x0 - 12,
+      x1: cand.x1 + 12,
+      y0: cand.y0 - 12,
+      y1: cand.y1 + 12
+    };
+
+    let trackHits = 0;
+    const active = state.getActiveSlots();
+    for (const s of active) {
+      const pts = s.track.pts;
+      let prev = toScreen(pts[0].wx, pts[0].wy);
+      if (prev.x >= box.x0 && prev.x <= box.x1 && prev.y >= box.y0 && prev.y <= box.y1) {
+        trackHits++;
+      }
+      for (let i = 1; i < pts.length; i++) {
+        const cur = toScreen(pts[i].wx, pts[i].wy);
+        const dx = cur.x - prev.x;
+        const dy = cur.y - prev.y;
+        const segLen = Math.hypot(dx, dy);
+        const steps = Math.max(1, Math.min(20, Math.ceil(segLen / 12)));
+        for (let k = 1; k <= steps; k++) {
+          const sx = prev.x + (dx * k) / steps;
+          const sy = prev.y + (dy * k) / steps;
+          if (sx >= box.x0 && sx <= box.x1 && sy >= box.y0 && sy <= box.y1) {
+            trackHits++;
+          }
+        }
+        prev = cur;
+      }
+    }
+
+    if (state.ui.showPoi && state.pois.length > 0) {
+      for (const poi of state.pois) {
+        const p = toScreen(poi.wx, poi.wy);
+        if (p.x >= box.x0 - 8 && p.x <= box.x1 + 8 && p.y >= box.y0 - 14 && p.y <= box.y1 + 8) {
+          trackHits += 25;
+        }
+      }
+    }
+
+    return { uiPenalty, trackHits, score: uiPenalty + trackHits * 100 };
+  }
+
+  function computeSummaryPlacement(state, vp, layout) {
+    const { W, H, unitSize, isPortrait, mapY, mapW, mapH, showLegend } = vp;
+    const { cardW, cardH } = layout;
+    const active = state.getActiveSlots();
+    const edgePad = Math.max(12, Math.round(unitSize * 0.012));
+    const bottomSafe = 24;
+
+    const uiObstacles = [];
+    const wmInfo = getWatermarkRect(W, H, unitSize, isPortrait, mapY, mapH);
+    uiObstacles.push(wmInfo.rect);
+
+    const attrW = Math.min(mapW * 0.45, 280);
+    uiObstacles.push({
+      x0: mapW - attrW,
+      x1: mapW,
+      y0: mapY + mapH - 24,
+      y1: mapY + mapH
+    });
+
+    if (showLegend && !isPortrait) {
+      const hud = getFloatingHudDimensions(W, unitSize, active.length);
+      uiObstacles.push({
+        x0: W - hud.boxW - hud.pad,
+        x1: W - hud.pad,
+        y0: hud.pad,
+        y1: hud.pad + hud.boxH
+      });
+    }
+
+    const minX = edgePad;
+    const maxX = Math.max(minX, mapW - cardW - edgePad);
+    const minY = mapY + edgePad;
+    const maxY = Math.max(minY, mapY + mapH - cardH - edgePad - bottomSafe);
+    const midX = Math.round((minX + maxX) / 2);
+
+    let rightTopY = minY;
+    if (showLegend && !isPortrait) {
+      const hud = getFloatingHudDimensions(W, unitSize, active.length);
+      rightTopY = Math.min(maxY, hud.pad + hud.boxH + 12);
+    }
+
+    const candidates = [
+      { id: 'tl', x: minX, y: minY, dirX: -1, dirY: -1 },
+      { id: 'tr', x: maxX, y: rightTopY, dirX: 1, dirY: -1 },
+      { id: 'tc', x: midX, y: minY, dirX: 0, dirY: -1 },
+      { id: 'bc', x: midX, y: maxY, dirX: 0, dirY: 1 },
+      { id: 'br', x: maxX, y: maxY, dirX: 1, dirY: 1 },
+      { id: 'bl', x: minX, y: Math.max(minY, wmInfo.rect.y0 - cardH - 10), dirX: -1, dirY: 1 }
+    ];
+
+    const baseCam = getCameraAtTime(1);
+    let best = null;
+
+    for (const c of candidates) {
+      const rect = { x0: c.x, x1: c.x + cardW, y0: c.y, y1: c.y + cardH };
+      const res = evaluateSummaryCandidate(rect, baseCam, state, vp, uiObstacles);
+      const item = { ...c, rect, ...res };
+      if (!best || item.score < best.score) {
+        best = item;
+      }
+    }
+
+    if (best.trackHits === 0 && best.uiPenalty === 0) {
+      return { x: best.x, y: best.y, camOffset: null };
+    }
+
+    const baseScale = Math.pow(2, baseCam.z) * 256;
+    let bestAdjusted = null;
+
+    for (const c of candidates) {
+      const shiftPxX = c.dirX * Math.min(mapW * 0.16, cardW * 0.45);
+      const shiftPxY = c.dirY * Math.min(mapH * 0.18, cardH * 0.65);
+      const camOffset = {
+        dWx: shiftPxX / baseScale,
+        dWy: shiftPxY / baseScale,
+        dz: -0.22
+      };
+      const adjCam = getCameraAtTime(1, camOffset, 1);
+      const rect = { x0: c.x, x1: c.x + cardW, y0: c.y, y1: c.y + cardH };
+      const res = evaluateSummaryCandidate(rect, adjCam, state, vp, uiObstacles);
+      if (!bestAdjusted || res.score < bestAdjusted.score) {
+        bestAdjusted = { x: c.x, y: c.y, camOffset, score: res.score };
+      }
+    }
+
+    if (bestAdjusted && bestAdjusted.score < best.score) {
+      return { x: bestAdjusted.x, y: bestAdjusted.y, camOffset: bestAdjusted.camOffset };
+    }
+
+    return { x: best.x, y: best.y, camOffset: null };
+  }
+
+  function drawSummaryCard(state, vp, summaryData, layout, x, y, alpha) {
+    if (alpha <= 0.01) return;
+    const provider = state.providers[state.currentMapStyle];
+    const isDarkMap = !!provider?.darkAttr;
+    const slideY = (1 - alpha) * 10;
+    const drawY = y + slideY;
+
+    const {
+      cardW, cardH, padX, padY, gap, cols, tileW, tileH,
+      logoSize, brandFontSize, titleFontSize, labelFontSize,
+      valueFontSize, unitFontSize, titleOffsetY, sepY, gridTopY
+    } = layout;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.36)';
+    ctx.shadowBlur = 22;
+    ctx.shadowOffsetY = 10;
+
+    ctx.fillStyle = isDarkMap ? 'rgba(11, 19, 17, 0.85)' : 'rgba(11, 19, 17, 0.78)';
+    ctx.beginPath();
+    ctx.roundRect(x, drawY, cardW, cardH, 16);
+    ctx.fill();
+
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+
+    // Górny pomarańczowy pasek akcentowy
+    const barGrad = ctx.createLinearGradient(x + 18, 0, x + cardW - 18, 0);
+    barGrad.addColorStop(0, '#fb923c');
+    barGrad.addColorStop(1, '#ea580c');
+    ctx.strokeStyle = barGrad;
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x + 18, drawY + 1.6);
+    ctx.lineTo(x + cardW - 18, drawY + 1.6);
+    ctx.stroke();
+
+    // Logo + marka GPX Alive
+    const ix = x + padX;
+    const iy = drawY + padY;
+    drawGpxAliveIcon(ctx, ix, iy, logoSize);
+
+    ctx.font = `800 ${brandFontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+    ctx.fillStyle = '#cbd5e1';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('GPX Alive', ix + logoSize + Math.round(logoSize * 0.36), iy + logoSize / 2 + 0.5);
+
+    // Własna nazwa bezpośrednio pod logo
+    if (summaryData.title) {
+      ctx.font = `800 ${titleFontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+      let shownTitle = summaryData.title;
+      const maxTitleW = cardW - padX * 2;
+      while (ctx.measureText(shownTitle).width > maxTitleW && shownTitle.length > 3) {
+        shownTitle = shownTitle.slice(0, -2) + '…';
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(shownTitle, x + padX, drawY + titleOffsetY);
+    }
+
+    // Separator + minikafelki statystyk
+    if (summaryData.items.length > 0) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x + padX, drawY + sepY);
+      ctx.lineTo(x + cardW - padX, drawY + sepY);
+      ctx.stroke();
+
+      summaryData.items.forEach((item, idx) => {
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
+        const tx = x + padX + col * (tileW + gap);
+        const ty = drawY + gridTopY + row * (tileH + gap);
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.roundRect(tx, ty, tileW, tileH, 10);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = `700 ${labelFontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+        ctx.fillStyle = '#cbd5e1';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(item.label, tx + tileW / 2, ty + Math.max(6, Math.round(tileH * 0.14)));
+
+        ctx.font = `800 ${valueFontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+        const valW = ctx.measureText(item.value).width;
+        let unitW = 0;
+        const unitGap = item.unit ? 4 : 0;
+        if (item.unit) {
+          ctx.font = `700 ${unitFontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+          unitW = ctx.measureText(item.unit).width;
+        }
+
+        const totalW = valW + unitGap + unitW;
+        const startX = tx + (tileW - totalW) / 2;
+        const valY = ty + Math.round(tileH * 0.68);
+
+        ctx.font = `800 ${valueFontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+        ctx.fillStyle = '#ffffff';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(item.value, startX, valY);
+
+        if (item.unit) {
+          ctx.font = `700 ${unitFontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+          ctx.fillStyle = '#fb923c';
+          ctx.fillText(item.unit, startX + valW + unitGap, valY + 1);
+        }
+      });
+    }
+
+    ctx.restore();
+  }
+
+  function getHudClockText(state, currentSimMs, states) {
+    const t = state.tr();
+    if (state.useClockLabels === 'multiDayClock') {
+      const sumDone = states.reduce((acc, s) => acc + s.st.km, 0);
+      let activeItem = states.find((s) => s.st.status === 'riding');
+      if (!activeItem) {
+        const allFinished = states.length > 0 && states[states.length - 1].st.status === 'finished';
+        activeItem = allFinished ? states[states.length - 1] : states[0];
+      }
+      const trk = activeItem?.slot?.track;
+      let timeTxt = formatClockHHMM(currentSimMs, true);
+      if (trk && trk.hasRealTime) {
+        const clampedSim = Math.max(trk.simStartMs, Math.min(trk.simEndMs, currentSimMs));
+        const realMs = trk.rawStartMs + (clampedSim - trk.simStartMs);
+        timeTxt = `${t.hudHour}: ${formatClockHHMM(realMs)}`;
+      }
+      return `${t.hudTotal}: ${sumDone.toFixed(1)} / ${state.globalMaxKm.toFixed(1)} km • ${timeTxt}`;
+    }
+    if (state.useClockLabels === 'multiDay') {
+      const sumDone = states.reduce((acc, s) => acc + s.st.km, 0);
+      return `${t.hudTotal}: ${sumDone.toFixed(1)} / ${state.globalMaxKm.toFixed(1)} km • ${formatClockHHMM(currentSimMs, true)}`;
+    }
+    if (state.useClockLabels === 'epoch') return `${t.hudHour}: ${formatClockHHMM(currentSimMs)}`;
+    if (state.useClockLabels === 'timeOfDay') return `${t.hudHour}: ${formatMsOfDayHHMM(currentSimMs)}`;
+    return `${t.hudElapsed}: ${formatClockHHMM(currentSimMs - state.globalStartMs, true)}`;
+  }
+
+  function drawPortraitTopLegend(state, W, topHudH, unitSize, currentSimMs, states) {
+    const cols = states.length >= 4 ? 2 : 1;
+    const headerH = Math.round(unitSize * 0.022);
+    const rowH = Math.round(unitSize * 0.021);
+    const colW = (W - 36) / cols;
+
+    ctx.save();
+    ctx.fillStyle = '#0d1714';
+    ctx.fillRect(0, 0, W, topHudH);
+    ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, topHudH);
+    ctx.lineTo(W, topHudH);
+    ctx.stroke();
+
+    ctx.fillStyle = '#94a8a0';
+    ctx.font = `700 ${Math.round(unitSize * 0.0085)}px Inter, system-ui, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(getHudClockText(state, currentSimMs, states), 18, headerH * 0.65);
+
+    const fontSize = Math.round(unitSize * 0.0082);
+    states.forEach(({ slot, st }, idx) => {
+      const colIdx = idx % cols;
+      const rowIdx = Math.floor(idx / cols);
+      const rx = 18 + colIdx * colW;
+      const ry = headerH + rowIdx * rowH + rowH * 0.55;
+      const trk = slot.track;
+
+      ctx.fillStyle = slot.color.hex;
+      ctx.beginPath();
+      ctx.arc(rx + 6, ry, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      const eleTxt = trk.hasEle && st.progress > 0 ? ` • ${Math.round(st.ele)}m` : '';
+      const statusTag = st.status === 'finished' ? ' ✓' : '';
+      const rightStr = `${st.km.toFixed(1)}/${trk.totalKm.toFixed(1)} km${eleTxt}${statusTag}`;
+
+      ctx.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
+      const rightW = ctx.measureText(rightStr).width;
+      const maxNameW = colW - rightW - 34;
+
+      let nm = (trk.name || `Track #${idx + 1}`).trim();
+      while (ctx.measureText(nm).width > maxNameW && nm.length > 3) {
+        nm = nm.slice(0, -2) + '…';
+      }
+
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'left';
+      ctx.fillText(nm, rx + 18, ry);
+
+      ctx.fillStyle = st.status === 'finished' ? '#4ade80' : '#cbd5e1';
+      ctx.textAlign = 'right';
+      ctx.fillText(rightStr, rx + colW - 10, ry);
+    });
+
+    ctx.restore();
+  }
+
+  function drawMultiHUD(state, W, unitSize, globalT, currentSimMs, states) {
+    const t = state.tr();
+    const { pad, boxW, boxH, headerH, rowH, compact } = getFloatingHudDimensions(W, unitSize, states.length);
+    const bx = W - boxW - pad;
+    const by = pad;
+
+    const alpha = Math.min(1, globalT / 0.08);
+    ctx.save();
+    ctx.globalAlpha = alpha;
+
+    ctx.fillStyle = 'rgba(13, 25, 21, 0.88)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(bx, by, boxW, boxH, 13);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#94a8a0';
+    ctx.font = `700 ${Math.round(unitSize * (compact ? 0.0078 : 0.0085))}px Inter, system-ui, sans-serif`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(getHudClockText(state, currentSimMs, states), bx + 13, by + headerH * 0.62);
+
+    const fontSize = Math.round(unitSize * (compact ? 0.0078 : 0.009));
+    states.forEach(({ slot, st }, idx) => {
+      const ry = by + headerH + idx * rowH + rowH * 0.5;
+      const trk = slot.track;
+
+      ctx.fillStyle = slot.color.hex;
+      ctx.beginPath();
+      ctx.arc(bx + 17, ry, compact ? 4 : 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
+      const maxNameW = boxW * 0.43;
+      let nm = (trk.name || `Track #${idx + 1}`).trim();
+      while (ctx.measureText(nm).width > maxNameW && nm.length > 3) {
+        nm = nm.slice(0, -2) + '…';
+      }
+      ctx.textAlign = 'left';
+      ctx.fillText(nm, bx + 28, ry);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = st.status === 'finished' ? '#4ade80' : '#e2e8f0';
+      ctx.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
+      const eleTxt = trk.hasEle && st.progress > 0 ? ` • ${Math.round(st.ele)}m` : '';
+      const statusTag = st.status === 'waiting' ? t.hudWait : (st.status === 'finished' ? ' ✓' : '');
+      ctx.fillText(`${st.km.toFixed(1)}/${trk.totalKm.toFixed(1)} km${eleTxt}${statusTag}`, bx + boxW - 13, ry);
+    });
+
+    ctx.restore();
+  }
+
+  function renderFrame(elapsedMs, state) {
+    const vp = getMapViewport(state);
+    const { W, H, unitSize, isPortrait, mapY, mapW, mapH, topHudH, elevH, showElev, showLegend } = vp;
+    const active = state.getActiveSlots();
+    const multiDay = state.isMultiDayActive();
+    const dur = state.getDurationMs();
+
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = '#182028';
+    ctx.fillRect(0, 0, W, H);
+
+    if (!active.length) return;
+
+    const summaryData = getSummaryStats(state);
+    const hasSummary = !!summaryData;
+
+    let ridePhaseT;
+    let rideT;
+    let summaryAlpha = 0;
+    let camAdjustT = 0;
+    let summaryLayout = null;
+    let summaryPlace = null;
+
+    if (hasSummary) {
+      const summaryWindowMs = Math.min(3000, Math.max(800, dur * 0.45));
+      const summaryStartMs = Math.max(500, dur - summaryWindowMs);
+      ridePhaseT = Math.min(1, elapsedMs / summaryStartMs);
+      rideT = Math.max(0, Math.min(1, (ridePhaseT - 0.06) / 0.90));
+      if (elapsedMs >= summaryStartMs) {
+        summaryAlpha = easeOutCubic((elapsedMs - summaryStartMs) / 350);
+      }
+      camAdjustT = Math.max(0, Math.min(1, (ridePhaseT - 0.78) / 0.22));
+      summaryLayout = getSummaryCardLayout(vp, summaryData);
+      summaryPlace = computeSummaryPlacement(state, vp, summaryLayout);
+    } else {
+      const globalT = Math.min(1, elapsedMs / dur);
+      ridePhaseT = globalT;
+      rideT = Math.max(0, Math.min(1, (globalT - 0.08) / 0.84));
+    }
+
+    const currentSimMs = state.globalStartMs + rideT * state.globalSpanMs;
+    const pulsePhase = state.isPaused ? 0 : (elapsedMs % 1400) / 1400;
+
+    const cam = getCameraAtTime(ridePhaseT, summaryPlace?.camOffset || null, camAdjustT);
+    lastCam = cam;
+    const styleKey = state.currentMapStyle;
+    setActiveRequestedStyle(styleKey);
+    const provider = state.providers[styleKey];
+    const pxScale = Math.pow(2, cam.z) * 256;
+
+    const worldToScreen = (wx, wy) => ({
+      x: mapW / 2 + (wx - cam.wx) * pxScale,
+      y: mapY + mapH / 2 + (wy - cam.wy) * pxScale
+    });
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, mapY, mapW, mapH);
+    ctx.clip();
+
+    if (provider.isVector) {
+      const m = ensureVectorMap(state);
+      if (m) {
+        const [lon, lat] = worldToLonLat(cam.wx, cam.wy);
+        m.jumpTo({ center: [lon, lat], zoom: Math.max(1, cam.z - 1), animate: false });
+        try {
+          ctx.drawImage(m.getCanvas(), 0, mapY, mapW, mapH);
+        } catch {}
+      }
+    } else {
+      const key = `${styleKey}|${mapW}|${mapH}|${cam.wx.toFixed(7)}|${cam.wy.toFixed(7)}|${cam.z.toFixed(5)}|${loadedTilesVersion}`;
+      if (mapCacheKey !== key) {
+        if (mapCacheCanvas.width !== mapW || mapCacheCanvas.height !== mapH) {
+          mapCacheCanvas.width = mapW;
+          mapCacheCanvas.height = mapH;
+        }
+        const tileZ = Math.max(2, Math.min(provider.maxZ, Math.round(cam.z)));
+        const nTiles = 1 << tileZ;
+        const tileScreenSize = Math.pow(2, cam.z - tileZ) * 256;
+        const tiles = getVisibleTilesForCamera(state, cam, mapW, mapH);
+
+        mapCacheCtx.clearRect(0, 0, mapW, mapH);
+        for (const t of tiles) {
+          const entry = requestTile(state, t.styleKey, t.tileZ, t.tx, t.ty, false);
+          const sx = mapW / 2 + (t.tx / nTiles - cam.wx) * pxScale;
+          const sy = mapH / 2 + (t.ty / nTiles - cam.wy) * pxScale;
+
+          const drawOverlayForTile = () => {
+            if (!provider.overlayUrl) return;
+            const ov = requestTile(state, t.styleKey, t.tileZ, t.tx, t.ty, true);
+            if (ov && ov.status === 'ok' && ov.img) {
+              mapCacheCtx.save();
+              mapCacheCtx.globalCompositeOperation = 'multiply';
+              mapCacheCtx.globalAlpha = 0.72;
+              mapCacheCtx.drawImage(ov.img, sx, sy, tileScreenSize + 0.7, tileScreenSize + 0.7);
+              mapCacheCtx.restore();
+              return;
+            }
+            if (ov && ov.status === 'error') {
+              triggerParentTileFetch(state, t.styleKey, t.tileZ, t.tx, t.ty, true);
+            }
+            const ovParent = findLoadedParentTile(t.styleKey, t.tileZ, t.tx, t.ty, true);
+            if (ovParent) {
+              mapCacheCtx.save();
+              mapCacheCtx.globalCompositeOperation = 'multiply';
+              mapCacheCtx.globalAlpha = 0.72;
+              mapCacheCtx.drawImage(
+                ovParent.entry.img,
+                ovParent.srcX, ovParent.srcY, ovParent.subSizeW, ovParent.subSizeH,
+                sx, sy, tileScreenSize + 0.7, tileScreenSize + 0.7
+              );
+              mapCacheCtx.restore();
+            }
+          };
+
+          if (entry && entry.status === 'ok' && entry.img) {
+            mapCacheCtx.drawImage(entry.img, sx, sy, tileScreenSize + 0.7, tileScreenSize + 0.7);
+            drawOverlayForTile();
+          } else {
+            if (entry && entry.status === 'error') {
+              triggerParentTileFetch(state, t.styleKey, t.tileZ, t.tx, t.ty, false);
+            }
+            const parent = findLoadedParentTile(t.styleKey, t.tileZ, t.tx, t.ty, false);
+            if (parent) {
+              mapCacheCtx.drawImage(
+                parent.entry.img,
+                parent.srcX, parent.srcY, parent.subSizeW, parent.subSizeH,
+                sx, sy, tileScreenSize + 0.7, tileScreenSize + 0.7
+              );
+              drawOverlayForTile();
+            } else {
+              mapCacheCtx.fillStyle = '#182622';
+              mapCacheCtx.fillRect(sx, sy, tileScreenSize + 0.5, tileScreenSize + 0.5);
+              mapCacheCtx.strokeStyle = 'rgba(255,255,255,0.04)';
+              mapCacheCtx.strokeRect(sx, sy, tileScreenSize, tileScreenSize);
+            }
+          }
+        }
+        mapCacheKey = key;
+      }
+      ctx.drawImage(mapCacheCanvas, 0, mapY);
+    }
+
+    const states = active.map((slot) => ({
+      slot,
+      st: getTrackStateAtSimTime(slot.track, currentSimMs, state.ui.useGpxPace)
+    }));
+
+    let activeDayIdx = states.findIndex((s) => s.st.status === 'riding');
+    if (multiDay && activeDayIdx === -1) {
+      activeDayIdx = states[states.length - 1].st.status === 'finished' ? states.length - 1 : 0;
+    }
+
+    states.forEach(({ slot, st }, idx) => {
+      const trk = slot.track;
+      const col = slot.color;
+
+      if (st.progress > 0) {
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        const p0 = worldToScreen(trk.pts[0].wx, trk.pts[0].wy);
+        ctx.moveTo(p0.x, p0.y);
+        for (let i = 1; i < st.idx; i++) {
+          const sp = worldToScreen(trk.pts[i].wx, trk.pts[i].wy);
+          ctx.lineTo(sp.x, sp.y);
+        }
+        const curSp = worldToScreen(st.wx, st.wy);
+        ctx.lineTo(curSp.x, curSp.y);
+
+        ctx.globalAlpha = 0.28;
+        ctx.strokeStyle = col.hex;
+        ctx.lineWidth = unitSize * 0.0072;
+        ctx.stroke();
+
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = unitSize * 0.0036;
+        ctx.stroke();
+
+        ctx.strokeStyle = col.core;
+        ctx.lineWidth = unitSize * 0.0012;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (!multiDay || idx === 0 || st.progress > 0) {
+        const startSp = worldToScreen(trk.pts[0].wx, trk.pts[0].wy);
+        const startLabel = (!multiDay || idx === 0) ? 'S' : null;
+        drawPin(startSp.x, startSp.y, unitSize, col.hex, startLabel);
+      }
+
+      if (!trk.isLoop && st.status === 'finished') {
+        const endSp = worldToScreen(trk.pts[trk.pts.length - 1].wx, trk.pts[trk.pts.length - 1].wy);
+        const endLabel = (!multiDay || idx === states.length - 1) ? 'M' : null;
+        drawPin(endSp.x, endSp.y, unitSize, col.hex, endLabel);
+      }
+    });
+
+    const showPois = state.ui.showPoi;
+    const showPoiLabels = state.ui.showPoiLabels;
+    const poiScale = state.ui.poiScale;
+    if (showPois && state.pois.length > 0) {
+      for (const poi of state.pois) {
+        const psp = worldToScreen(poi.wx, poi.wy);
+        drawPoiMarker(psp.x, psp.y, unitSize, poi, poiScale);
+        if (showPoiLabels) {
+          const baseOff = (poi.icon === 'pin' || poi.icon === 'flag') ? unitSize * 0.022 : unitSize * 0.013;
+          drawFloatingPill(psp.x, psp.y, baseOff * poiScale, unitSize, mapY, mapW, mapH, poi.color.hex, poi.name, true);
+        }
+      }
+    }
+
+    states.forEach(({ slot, st }, idx) => {
+      if (multiDay && idx !== activeDayIdx) return;
+      const dotSp = worldToScreen(st.wx, st.wy);
+      const alpha = getDotAlpha(st.progress, st.status);
+      drawMovingDot(dotSp.x, dotSp.y, unitSize, slot.color, alpha, pulsePhase);
+    });
+    states.forEach(({ slot, st }, idx) => {
+      if (multiDay && idx !== activeDayIdx) return;
+      if (multiDay && idx === states.length - 1 && st.status === 'finished') return;
+      const dotSp = worldToScreen(st.wx, st.wy);
+      drawFloatingPill(dotSp.x, dotSp.y, unitSize * 0.014, unitSize, mapY, mapW, mapH, slot.color.hex, slot.track.name, false);
+    });
+
+    ctx.save();
+    ctx.font = `600 ${Math.round(unitSize * 0.0075)}px Inter, system-ui, sans-serif`;
+    const attrW = ctx.measureText(provider.attr).width + 14;
+    ctx.fillStyle = provider.darkAttr ? 'rgba(15,23,34,0.78)' : 'rgba(255,255,255,0.78)';
+    ctx.fillRect(mapW - attrW, mapY + mapH - 20, attrW, 20);
+    ctx.fillStyle = provider.darkAttr ? '#cbd5e1' : '#111827';
+    ctx.fillText(provider.attr, mapW - attrW + 7, mapY + mapH - 6);
+    ctx.restore();
+
+    ctx.restore();
+
+    if (showElev && elevH > 0) {
+      const py0 = mapY + mapH;
+      ctx.save();
+      ctx.fillStyle = '#0d1714';
+      ctx.fillRect(0, py0, W, elevH);
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, py0);
+      ctx.lineTo(W, py0);
+      ctx.stroke();
+
+      const padL = W * 0.055;
+      const padR = W * 0.025;
+      const padT = Math.max(46, elevH * 0.25);
+      const padB = elevH * 0.16;
+      const plotW = W - padL - padR;
+      const plotH = Math.max(40, elevH - padT - padB);
+      const plotY0 = py0 + padT;
+      const plotY1 = py0 + padT + plotH;
+
+      const step = Math.max(10, Math.ceil((state.globalMaxEle - state.globalMinEle) / 4 / 25) * 25);
+      const yMinTick = Math.max(0, Math.floor(state.globalMinEle / step) * step);
+      const yMaxTick = Math.max(yMinTick + step, Math.ceil(state.globalMaxEle / step) * step);
+
+      const eleToY = (e) => plotY1 - ((e - yMinTick) / (yMaxTick - yMinTick)) * plotH;
+      const kmToX = (km) => padL + (km / state.globalMaxKm) * plotW;
+
+      ctx.font = `600 ${Math.round(unitSize * 0.0072)}px Inter, system-ui, sans-serif`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      for (let v = yMinTick; v <= yMaxTick; v += step) {
+        const gy = eleToY(v);
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        ctx.beginPath();
+        ctx.moveTo(padL, gy);
+        ctx.lineTo(W - padR, gy);
+        ctx.stroke();
+        ctx.fillStyle = '#94a8a0';
+        ctx.fillText(`${v}m`, padL - 8, gy);
+      }
+
+      const hMaxList = [];
+      if (state.ui.showHMax) {
+        if (multiDay) {
+          let bestState = null;
+          for (const item of states) {
+            const trk = item.slot.track;
+            if (!trk.hasEle || !trk.hMax) continue;
+            if (!bestState || trk.hMax.rawEle > bestState.slot.track.hMax.rawEle) {
+              bestState = item;
+            }
+          }
+          if (bestState && bestState.st.progress > 0 && bestState.st.km >= bestState.slot.track.hMax.km) {
+            const trk = bestState.slot.track;
+            hMaxList.push(getHMaxMetrics(kmToX(trk.cumStartKm + trk.hMax.km), eleToY(trk.hMax.smoothEle), trk.hMax.rawEle, unitSize, py0, W, padR));
+          }
+        } else {
+          for (const { slot, st } of states) {
+            const trk = slot.track;
+            if (!trk.hasEle || !trk.hMax || st.progress <= 0) continue;
+            if (st.km >= trk.hMax.km) {
+              hMaxList.push(getHMaxMetrics(kmToX(trk.hMax.km), eleToY(trk.hMax.smoothEle), trk.hMax.rawEle, unitSize, py0, W, padR));
+            }
+          }
+        }
+      }
+
+      if (multiDay) {
+        const finishedBadges = [];
+        const pillGap = 3;
+        const kmFontSize = Math.max(10, Math.round(unitSize * 0.0063));
+        const padX = 5;
+        const pillH = kmFontSize + 6;
+        const laneStepY = pillH + 3;
+
+        states.forEach(({ slot, st }, idx) => {
+          const trk = slot.track;
+          if (!trk.hasEle || st.progress <= 0) return;
+          const offsetKm = trk.cumStartKm;
+          const col = slot.color;
+          const curX = kmToX(offsetKm + st.km);
+          const curY = eleToY(st.ele);
+
+          const grad = ctx.createLinearGradient(0, plotY0, 0, plotY1);
+          grad.addColorStop(0, `${col.hex}42`);
+          grad.addColorStop(1, `${col.hex}08`);
+
+          ctx.beginPath();
+          ctx.moveTo(kmToX(offsetKm), plotY1);
+          for (let i = 0; i < st.idx; i++) {
+            ctx.lineTo(kmToX(offsetKm + trk.pts[i].km), eleToY(trk.pts[i].smoothEle));
+          }
+          ctx.lineTo(curX, curY);
+          ctx.lineTo(curX, plotY1);
+          ctx.closePath();
+          ctx.fillStyle = grad;
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.moveTo(kmToX(offsetKm), eleToY(trk.pts[0].smoothEle));
+          for (let i = 1; i < st.idx; i++) {
+            ctx.lineTo(kmToX(offsetKm + trk.pts[i].km), eleToY(trk.pts[i].smoothEle));
+          }
+          ctx.lineTo(curX, curY);
+          ctx.strokeStyle = col.hex;
+          ctx.lineWidth = 2.8;
+          ctx.stroke();
+
+          if (st.status === 'finished') {
+            const endKm = offsetKm + trk.totalKm;
+            const sepX = kmToX(endKm);
+            const kmLabel = `${endKm >= 100 ? Math.round(endKm) : endKm.toFixed(1)} km`;
+
+            ctx.font = `700 ${kmFontSize}px Inter, system-ui, sans-serif`;
+            const pillW = ctx.measureText(kmLabel).width + padX * 2;
+            const lx = Math.max(padL, Math.min(W - padR - pillW, sepX - pillW / 2));
+
+            let chosenLy = py0 + 3;
+            for (let lane = 0; lane < 5; lane++) {
+              const candLy = py0 + 3 + lane * laneStepY;
+              const candRect = { x0: lx, x1: lx + pillW, y0: candLy, y1: candLy + pillH };
+              const hitsBadge = finishedBadges.some((b) => rectsOverlap(candRect, b.rect, pillGap));
+              const hitsHMax = hMaxList.some((hm) => rectsOverlap(candRect, hm.box, 3));
+              if (!hitsBadge && !hitsHMax) {
+                chosenLy = candLy;
+                break;
+              }
+              if (lane === 4) {
+                chosenLy = py0 + 3;
+              }
+            }
+
+            finishedBadges.push({
+              sepX,
+              lx,
+              ly: chosenLy,
+              pillW,
+              pillH,
+              kmLabel,
+              colorHex: col.hex,
+              rect: { x0: lx, x1: lx + pillW, y0: chosenLy, y1: chosenLy + pillH }
+            });
+          }
+
+          if (idx === activeDayIdx) {
+            ctx.fillStyle = col.hex;
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.arc(curX, curY, 5.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        });
+
+        for (const b of finishedBadges) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath();
+          ctx.moveTo(b.sepX, b.ly + b.pillH);
+          ctx.lineTo(b.sepX, plotY1);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        for (const b of finishedBadges) {
+          ctx.save();
+          ctx.font = `700 ${kmFontSize}px Inter, system-ui, sans-serif`;
+          ctx.globalAlpha = 0.65;
+          ctx.fillStyle = '#0b1311';
+          ctx.beginPath();
+          ctx.roundRect(b.lx, b.ly, b.pillW, b.pillH, 5);
+          ctx.fill();
+
+          ctx.globalAlpha = 1.0;
+          ctx.strokeStyle = b.colorHex;
+          ctx.lineWidth = 1.8;
+          ctx.stroke();
+
+          ctx.fillStyle = '#ffffff';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(b.kmLabel, b.lx + b.pillW / 2, b.ly + b.pillH / 2 + 0.5);
+          ctx.restore();
+        }
+      } else {
+        for (const { slot, st } of states) {
+          const trk = slot.track;
+          if (!trk.hasEle || st.progress <= 0) continue;
+          const col = slot.color;
+          const curX = kmToX(st.km);
+          const curY = eleToY(st.ele);
+
+          const grad = ctx.createLinearGradient(0, plotY0, 0, plotY1);
+          grad.addColorStop(0, `${col.hex}42`);
+          grad.addColorStop(1, `${col.hex}08`);
+
+          ctx.beginPath();
+          ctx.moveTo(kmToX(0), plotY1);
+          for (let i = 0; i < st.idx; i++) {
+            ctx.lineTo(kmToX(trk.pts[i].km), eleToY(trk.pts[i].smoothEle));
+          }
+          ctx.lineTo(curX, curY);
+          ctx.lineTo(curX, plotY1);
+          ctx.closePath();
+          ctx.fillStyle = grad;
+          ctx.fill();
+
+          ctx.beginPath();
+          ctx.moveTo(kmToX(0), eleToY(trk.pts[0].smoothEle));
+          for (let i = 1; i < st.idx; i++) {
+            ctx.lineTo(kmToX(trk.pts[i].km), eleToY(trk.pts[i].smoothEle));
+          }
+          ctx.lineTo(curX, curY);
+          ctx.strokeStyle = col.hex;
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+
+          ctx.fillStyle = col.hex;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(curX, curY, 4.8, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
+      for (const m of hMaxList) {
+        drawHMaxFlagFromMetrics(m);
+      }
+
+      if (showPois && state.ui.showPoiOnElev && state.pois.length > 0) {
+        const elevDotR = 4.5 * Math.min(1.6, Math.max(0.7, poiScale));
+        for (const poi of state.pois) {
+          for (const m of poi.trackMatches) {
+            const found = states.find((s) => s.slot === m.slot);
+            if (!found || found.st.km < m.km) continue;
+            const offsetKm = multiDay ? m.slot.track.cumStartKm : 0;
+            const px = kmToX(offsetKm + m.km);
+            const py = eleToY(m.ele);
+
+            ctx.save();
+            if (showPoiLabels) {
+              ctx.strokeStyle = `${poi.color.hex}88`;
+              ctx.lineWidth = 1.4;
+              ctx.setLineDash([3, 3]);
+              ctx.beginPath();
+              ctx.moveTo(px, plotY0);
+              ctx.lineTo(px, py);
+              ctx.stroke();
+              ctx.setLineDash([]);
+            }
+
+            ctx.fillStyle = poi.color.hex;
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.arc(px, py, elevDotR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            if (showPoiLabels) {
+              const lbl = (poi.name || '').trim().slice(0, 14);
+              if (lbl) {
+                ctx.font = `700 ${Math.max(9, Math.round(unitSize * 0.0062))}px Inter, system-ui, sans-serif`;
+                ctx.fillStyle = '#e2e8f0';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'bottom';
+                ctx.fillText(lbl, px, plotY0 - 2);
+              }
+            }
+            ctx.restore();
+          }
+        }
+      }
+
+      ctx.fillStyle = '#94a8a0';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      for (let k = 0; k <= 4; k++) {
+        const frac = k / 4;
+        const kmVal = frac * state.globalMaxKm;
+        ctx.fillText(`${kmVal.toFixed(state.globalMaxKm >= 20 ? 0 : 1)} km`, kmToX(kmVal), plotY1 + 6);
+      }
+
+      ctx.restore();
+    }
+
+    drawWatermark(W, H, unitSize, isPortrait, mapY, mapH);
+
+    if (showLegend) {
+      if (isPortrait) {
+        drawPortraitTopLegend(state, W, topHudH, unitSize, currentSimMs, states);
+      } else {
+        drawMultiHUD(state, W, unitSize, ridePhaseT, currentSimMs, states);
+      }
+    }
+
+    if (hasSummary && summaryAlpha > 0 && summaryPlace) {
+      drawSummaryCard(state, vp, summaryData, summaryLayout, summaryPlace.x, summaryPlace.y, summaryAlpha);
+    }
+  }
+
+  window.GPXRenderer = {
+    canvas,
+    ctx,
+    getLastCam: () => lastCam,
+    invalidateMapCache,
+    getMapViewport,
+    syncVectorMapVisibility,
+    computeOverviewCamera,
+    preloadTiles,
+    renderFrame
+  };
+})();
