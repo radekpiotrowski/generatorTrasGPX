@@ -35,6 +35,10 @@
   const photoEditorBackdrop = document.getElementById('photoEditorBackdrop');
   const photoModalCloseBtn = document.getElementById('photoModalCloseBtn');
   const photoEditorCanvas = document.getElementById('photoEditorCanvas');
+  const photoModalHint = document.getElementById('photoModalHint');
+  const photoTabButtons = [...document.querySelectorAll('.photo-tab-btn')];
+  const photoTabPanelImage = document.getElementById('photoTabPanelImage');
+  const photoTabPanelTrack = document.getElementById('photoTabPanelTrack');
   const photoModeButtons = [...document.querySelectorAll('.photo-mode-btn')];
   const inPhotoModalZoom = document.getElementById('inPhotoModalZoom');
   const photoModalZoomVal = document.getElementById('photoModalZoomVal');
@@ -42,6 +46,9 @@
   const photoModalDimVal = document.getElementById('photoModalDimVal');
   const photoRotateBtn = document.getElementById('photoRotateBtn');
   const photoResetCropBtn = document.getElementById('photoResetCropBtn');
+  const inPhotoTrackScale = document.getElementById('inPhotoTrackScale');
+  const photoTrackScaleVal = document.getElementById('photoTrackScaleVal');
+  const photoResetTrackBtn = document.getElementById('photoResetTrackBtn');
   const photoCancelBtn = document.getElementById('photoCancelBtn');
   const photoApplyBtn = document.getElementById('photoApplyBtn');
 
@@ -153,10 +160,12 @@
   let summaryNameEditedByUser = false;
 
   let draftPhoto = null;
+  let editorTab = 'photo'; // 'photo' | 'track'
   let editorMaskRect = { x: 0, y: 0, w: 300, h: 300 };
   let isEditorDragging = false;
   const editorPointers = new Map();
   let lastPinchDist = null;
+  let lastWarmedRecorderSig = '';
 
   let startTime = null;
   let rafId = null;
@@ -196,7 +205,10 @@
       panX: 0,
       panY: 0,
       rotation: 0,
-      dim: 0.25
+      dim: 0.25,
+      trackOffsetX: 0,
+      trackOffsetY: 0,
+      trackScale: 1
     },
     pois: [],
     isPaused: false,
@@ -280,7 +292,7 @@
   }
 
   /* =========================================================
-     WŁASNE ZDJĘCIE I EDYTOR MASKI
+     WŁASNE ZDJĘCIE I EDYTOR MASKI + POZYCJI TRASY
      ========================================================= */
   function updatePhotoToolbarUI() {
     const hasPhoto = !!appState.customPhoto.img;
@@ -323,6 +335,9 @@
       appState.customPhoto.panY = 0;
       appState.customPhoto.rotation = 0;
       appState.customPhoto.dim = (parseFloat(inPhotoDim.value) || 25) / 100;
+      appState.customPhoto.trackOffsetX = 0;
+      appState.customPhoto.trackOffsetY = 0;
+      appState.customPhoto.trackScale = 1;
       appState.customPhoto.id++;
 
       selectMapStyle('custom_photo');
@@ -343,6 +358,9 @@
     appState.customPhoto.img = null;
     appState.customPhoto.objectUrl = null;
     appState.customPhoto.name = '';
+    appState.customPhoto.trackOffsetX = 0;
+    appState.customPhoto.trackOffsetY = 0;
+    appState.customPhoto.trackScale = 1;
     appState.customPhoto.id++;
 
     const fallbackKey = Object.keys(MAP_PROVIDERS)[0] || 'osm';
@@ -351,6 +369,24 @@
     } else {
       updatePhotoToolbarUI();
     }
+  }
+
+  function setEditorTab(tab) {
+    const hasTracks = getActiveSlots().length > 0;
+    editorTab = (tab === 'track' && hasTracks) ? 'track' : 'photo';
+
+    photoTabButtons.forEach((b) => {
+      const isTrackTab = b.dataset.edTab === 'track';
+      if (isTrackTab) b.disabled = !hasTracks;
+      b.classList.toggle('active', b.dataset.edTab === editorTab);
+    });
+
+    photoTabPanelImage.hidden = editorTab !== 'photo';
+    photoTabPanelTrack.hidden = editorTab !== 'track';
+
+    const t = tr();
+    photoModalHint.textContent = editorTab === 'track' ? t.photoModalHintTrack : t.photoModalHint;
+    renderPhotoEditorCanvas();
   }
 
   function syncModalControlsFromDraft() {
@@ -364,6 +400,16 @@
     const dimPct = Math.round(draftPhoto.dim * 100);
     inPhotoModalDim.value = String(dimPct);
     photoModalDimVal.textContent = `${dimPct}%`;
+
+    const tScale = draftPhoto.trackScale || 1;
+    inPhotoTrackScale.value = tScale.toFixed(2);
+    photoTrackScaleVal.textContent = `${Math.round(tScale * 100)}%`;
+  }
+
+  function clampDraftTrackOffset() {
+    if (!draftPhoto) return;
+    draftPhoto.trackOffsetX = Math.max(-0.48, Math.min(0.48, draftPhoto.trackOffsetX || 0));
+    draftPhoto.trackOffsetY = Math.max(-0.48, Math.min(0.48, draftPhoto.trackOffsetY || 0));
   }
 
   function renderPhotoEditorCanvas() {
@@ -395,6 +441,7 @@
     editorMaskRect = { x: maskX, y: maskY, w: maskW, h: maskH };
 
     Renderer.clampCustomPhotoPan(draftPhoto, maskW, maskH);
+    clampDraftTrackOffset();
 
     edCtx.clearRect(0, 0, stageW, stageH);
     edCtx.fillStyle = '#070d0b';
@@ -423,16 +470,17 @@
       skipDim: false
     });
 
-    // 3. „Duch” aktywnych tras GPX wewnątrz maski
+    // 3. Zarys aktywnych tras GPX wewnątrz maski
     const active = getActiveSlots();
     if (active.length > 0) {
-      const ovCam = Renderer.getOverviewCam();
-      const pxScale = Math.pow(2, ovCam.z) * 256 * (maskW / vp.mapW);
+      const effCam = Renderer.getEffectivePhotoCamera(draftPhoto, vp);
+      const pxScale = Math.pow(2, effCam.z) * 256 * (maskW / vp.mapW);
       const toMask = (wx, wy) => ({
-        x: maskX + maskW / 2 + (wx - ovCam.wx) * pxScale,
-        y: maskY + maskH / 2 + (wy - ovCam.wy) * pxScale
+        x: maskX + maskW / 2 + (wx - effCam.wx) * pxScale,
+        y: maskY + maskH / 2 + (wy - effCam.wy) * pxScale
       });
 
+      const isTrackTab = editorTab === 'track';
       for (const s of active) {
         const pts = s.track.pts;
         if (pts.length < 2) continue;
@@ -446,15 +494,33 @@
         }
         edCtx.lineCap = 'round';
         edCtx.lineJoin = 'round';
-        edCtx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
-        edCtx.lineWidth = 5;
+        edCtx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+        edCtx.lineWidth = isTrackTab ? 6 : 5;
         edCtx.stroke();
 
         edCtx.strokeStyle = s.color.hex;
-        edCtx.globalAlpha = 0.78;
-        edCtx.lineWidth = 2.6;
-        edCtx.setLineDash([7, 5]);
+        edCtx.globalAlpha = isTrackTab ? 0.98 : 0.78;
+        edCtx.lineWidth = isTrackTab ? 3.4 : 2.6;
+        if (!isTrackTab) edCtx.setLineDash([7, 5]);
         edCtx.stroke();
+        edCtx.setLineDash([]);
+
+        if (isTrackTab) {
+          const pEnd = toMask(pts[pts.length - 1].wx, pts[pts.length - 1].wy);
+          edCtx.fillStyle = s.color.hex;
+          edCtx.strokeStyle = '#ffffff';
+          edCtx.lineWidth = 2;
+          edCtx.beginPath();
+          edCtx.arc(p0.x, p0.y, 5, 0, Math.PI * 2);
+          edCtx.fill();
+          edCtx.stroke();
+          if (!s.track.isLoop) {
+            edCtx.beginPath();
+            edCtx.arc(pEnd.x, pEnd.y, 5, 0, Math.PI * 2);
+            edCtx.fill();
+            edCtx.stroke();
+          }
+        }
         edCtx.restore();
       }
     }
@@ -504,6 +570,7 @@
     lastPinchDist = null;
     photoEditorBackdrop.hidden = false;
     syncModalControlsFromDraft();
+    setEditorTab('photo');
     requestAnimationFrame(renderPhotoEditorCanvas);
   }
 
@@ -552,6 +619,13 @@
     appState.customPhoto.id++;
     photoDimVal.textContent = `${Math.round(pct)}%`;
     Renderer.invalidateMapCache();
+  });
+
+  photoTabButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      setEditorTab(btn.dataset.edTab);
+    });
   });
 
   photoModalCloseBtn.addEventListener('click', closePhotoEditorModal);
@@ -607,6 +681,22 @@
     renderPhotoEditorCanvas();
   });
 
+  inPhotoTrackScale.addEventListener('input', () => {
+    if (!draftPhoto) return;
+    draftPhoto.trackScale = Math.max(0.35, Math.min(1.5, parseFloat(inPhotoTrackScale.value) || 1));
+    photoTrackScaleVal.textContent = `${Math.round(draftPhoto.trackScale * 100)}%`;
+    renderPhotoEditorCanvas();
+  });
+
+  photoResetTrackBtn.addEventListener('click', () => {
+    if (!draftPhoto) return;
+    draftPhoto.trackOffsetX = 0;
+    draftPhoto.trackOffsetY = 0;
+    draftPhoto.trackScale = 1;
+    syncModalControlsFromDraft();
+    renderPhotoEditorCanvas();
+  });
+
   photoEditorCanvas.addEventListener('pointerdown', (e) => {
     if (!draftPhoto) return;
     photoEditorCanvas.setPointerCapture(e.pointerId);
@@ -632,8 +722,13 @@
     if (editorPointers.size === 1) {
       const dx = (e.clientX - prev.x) * scaleX;
       const dy = (e.clientY - prev.y) * scaleY;
-      draftPhoto.panX += dx / Math.max(1, editorMaskRect.w);
-      draftPhoto.panY += dy / Math.max(1, editorMaskRect.h);
+      if (editorTab === 'track') {
+        draftPhoto.trackOffsetX = (draftPhoto.trackOffsetX || 0) + dx / Math.max(1, editorMaskRect.w);
+        draftPhoto.trackOffsetY = (draftPhoto.trackOffsetY || 0) + dy / Math.max(1, editorMaskRect.h);
+      } else {
+        draftPhoto.panX += dx / Math.max(1, editorMaskRect.w);
+        draftPhoto.panY += dy / Math.max(1, editorMaskRect.h);
+      }
       editorPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       renderPhotoEditorCanvas();
     } else if (editorPointers.size === 2) {
@@ -642,7 +737,11 @@
       const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
       if (lastPinchDist && lastPinchDist > 5) {
         const factor = dist / lastPinchDist;
-        draftPhoto.zoom = Math.max(1, Math.min(3.5, draftPhoto.zoom * factor));
+        if (editorTab === 'track') {
+          draftPhoto.trackScale = Math.max(0.35, Math.min(1.5, (draftPhoto.trackScale || 1) * factor));
+        } else {
+          draftPhoto.zoom = Math.max(1, Math.min(3.5, draftPhoto.zoom * factor));
+        }
         syncModalControlsFromDraft();
       }
       lastPinchDist = dist;
@@ -666,8 +765,12 @@
   photoEditorCanvas.addEventListener('wheel', (e) => {
     if (!draftPhoto) return;
     e.preventDefault();
-    const step = e.deltaY > 0 ? -0.1 : 0.1;
-    draftPhoto.zoom = Math.max(1, Math.min(3.5, draftPhoto.zoom + step));
+    const step = e.deltaY > 0 ? -0.08 : 0.08;
+    if (editorTab === 'track') {
+      draftPhoto.trackScale = Math.max(0.35, Math.min(1.5, (draftPhoto.trackScale || 1) + step));
+    } else {
+      draftPhoto.zoom = Math.max(1, Math.min(3.5, draftPhoto.zoom + step));
+    }
     syncModalControlsFromDraft();
     renderPhotoEditorCanvas();
   }, { passive: false });
@@ -1059,6 +1162,10 @@
         helpPopoverContent.innerHTML = html;
         positionHelpPopover(activeHelpBtn);
       }
+    }
+
+    if (!photoEditorBackdrop.hidden) {
+      photoModalHint.textContent = editorTab === 'track' ? t.photoModalHintTrack : t.photoModalHint;
     }
 
     populateMapStylesUI();
@@ -1791,8 +1898,8 @@
       } else {
         const rawDt = Math.max(0, ts - recLastFrameTs);
         recLastFrameTs = ts;
-        // Ograniczenie kroku dt do 50 ms chroni przed przeskokiem trasy przy ewentualnej przycince enkodera
-        recElapsed += Math.min(50, rawDt);
+        // Ograniczenie kroku dt do 34 ms chroni przed przeskokiem trasy przy ewentualnej przycince enkodera
+        recElapsed += Math.min(34, rawDt);
       }
       elapsed = Math.min(dur, recElapsed);
       const pct = Math.min(100, Math.round((elapsed / dur) * 100));
@@ -2005,7 +2112,10 @@
       new Promise((res) => setTimeout(res, 8000))
     ]);
 
-    if (rafId) cancelAnimationFrame(rafId);
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
 
     // Rozgrzanie warstw rysowania (ślad, wykres, znak wodny, fonty, plakietka) przed włączeniem nagrywania
     const dur = getDurationMs();
@@ -2016,6 +2126,11 @@
     lastElapsed = 0;
     Renderer.renderFrame(0, appState);
     await new Promise((r) => requestAnimationFrame(r));
+    if (MAP_PROVIDERS[appState.currentMapStyle]?.isVector) {
+      await new Promise((r) => setTimeout(r, 80));
+      Renderer.renderFrame(0, appState);
+      await new Promise((r) => requestAnimationFrame(r));
+    }
 
     const mimeCandidates = [
       'video/mp4;codecs=avc1',
@@ -2027,7 +2142,42 @@
     const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
     const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
 
+    // Jednorazowe rozgrzanie enkodera wideo dla danego formatu i rozdzielczości,
+    // żeby pierwsze generowanie nie ucinało początkowych sekund animacji
+    const recSig = `${mimeType}|${canvas.width}x${canvas.height}`;
+    if (lastWarmedRecorderSig !== recSig) {
+      try {
+        const warmStream = canvas.captureStream(60);
+        const warmRec = new MediaRecorder(warmStream, mimeType ? { mimeType, videoBitsPerSecond: 7000000 } : {});
+        let warmDone = false;
+        await new Promise((resolve) => {
+          const finishWarm = () => {
+            if (warmDone) return;
+            warmDone = true;
+            try { warmStream.getTracks().forEach((track) => track.stop()); } catch {}
+            resolve();
+          };
+          const maxTimer = setTimeout(finishWarm, 4500);
+          warmRec.onstop = () => { clearTimeout(maxTimer); finishWarm(); };
+          warmRec.onerror = () => { clearTimeout(maxTimer); finishWarm(); };
+          warmRec.start();
+          setTimeout(() => {
+            if (warmRec.state === 'recording') {
+              try { warmRec.stop(); } catch { clearTimeout(maxTimer); finishWarm(); }
+            } else {
+              clearTimeout(maxTimer);
+              finishWarm();
+            }
+          }, 420);
+        });
+        lastWarmedRecorderSig = recSig;
+      } catch {}
+      Renderer.renderFrame(0, appState);
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+
     const stream = canvas.captureStream(60);
+    Renderer.renderFrame(0, appState);
     await new Promise((r) => requestAnimationFrame(r));
 
     const recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 7000000 } : {});
@@ -2037,13 +2187,15 @@
     recLastPct = -1;
     recElapsed = 0;
     recLastFrameTs = null;
-    recWarmupFrames = 2;
+    recWarmupFrames = 12;
 
     recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
     recorder.onstop = () => {
       isRecording = false;
       recRecorder = null;
       recStopScheduled = false;
+      try { stream.getTracks().forEach((track) => track.stop()); } catch {}
+
       const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
