@@ -1148,7 +1148,7 @@
       const mm = totalMin % 60;
       items.push({
         label: t.sumTime || 'TIME',
-        value: `${hasRealTime ? '' : '~'}${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`,
+        value: `${hasRealTime ? '' : '~'}${hh}h ${String(mm).padStart(2, '0')}min`,
         unit: ''
       });
     }
@@ -1176,7 +1176,7 @@
     const unitFontSize = Math.max(10, Math.round(unitSize * 0.0076));
 
     const tileH = cols > 0 ? Math.max(46, Math.round(unitSize * 0.036)) : 0;
-    const prefTileW = cols > 0 ? Math.max(84, Math.round(unitSize * (cols >= 4 ? 0.062 : 0.068))) : 0;
+    const prefTileW = cols > 0 ? Math.max(88, Math.round(unitSize * (cols >= 4 ? 0.068 : 0.072))) : 0;
     const minCardW = Math.max(210, Math.round(unitSize * 0.165));
     const rawCardW = cols > 0
       ? Math.max(minCardW, padX * 2 + cols * prefTileW + (cols - 1) * gap)
@@ -1469,27 +1469,43 @@
         ctx.textBaseline = 'top';
         ctx.fillText(item.label, tx + tileW / 2, ty + Math.max(6, Math.round(tileH * 0.14)));
 
-        ctx.font = `800 ${valueFontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
-        const valW = ctx.measureText(item.value).width;
+        let valFS = valueFontSize;
+        let unitFS = unitFontSize;
+        ctx.font = `800 ${valFS}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+        let valW = ctx.measureText(item.value).width;
         let unitW = 0;
         const unitGap = item.unit ? 4 : 0;
         if (item.unit) {
-          ctx.font = `700 ${unitFontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+          ctx.font = `700 ${unitFS}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
           unitW = ctx.measureText(item.unit).width;
         }
 
-        const totalW = valW + unitGap + unitW;
+        let totalW = valW + unitGap + unitW;
+        const maxInnerW = Math.max(40, tileW - 10);
+        if (totalW > maxInnerW) {
+          const ratio = maxInnerW / totalW;
+          valFS = Math.max(10, Math.floor(valFS * ratio));
+          unitFS = Math.max(8, Math.floor(unitFS * ratio));
+          ctx.font = `800 ${valFS}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+          valW = ctx.measureText(item.value).width;
+          if (item.unit) {
+            ctx.font = `700 ${unitFS}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+            unitW = ctx.measureText(item.unit).width;
+          }
+          totalW = valW + unitGap + unitW;
+        }
+
         const startX = tx + (tileW - totalW) / 2;
         const valY = ty + Math.round(tileH * 0.68);
 
-        ctx.font = `800 ${valueFontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+        ctx.font = `800 ${valFS}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
         ctx.fillStyle = '#ffffff';
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
         ctx.fillText(item.value, startX, valY);
 
         if (item.unit) {
-          ctx.font = `700 ${unitFontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+          ctx.font = `700 ${unitFS}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
           ctx.fillStyle = '#fb923c';
           ctx.fillText(item.unit, startX + valW + unitGap, valY + 1);
         }
@@ -1862,7 +1878,7 @@
     });
     states.forEach(({ slot, st }, idx) => {
       if (multiDay && idx !== activeDayIdx) return;
-      if (multiDay && idx === states.length - 1 && st.status === 'finished') return;
+      if ((multiDay && idx === states.length - 1 && st.status === 'finished') || (states.length === 1 && st.status === 'finished')) return;
       const dotSp = worldToScreen(st.wx, st.wy);
       drawFloatingPill(dotSp.x, dotSp.y, unitSize * 0.014, unitSize, mapY, mapW, mapH, slot.color.hex, slot.track.name, false);
     });
