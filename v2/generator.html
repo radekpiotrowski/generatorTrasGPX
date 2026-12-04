@@ -276,7 +276,7 @@
           <div class="photo-toolbar" id="photoToolbar" hidden>
             <div class="photo-toolbar-actions">
               <button type="button" class="action compact-btn" id="photoChangeBtn" data-i18n="btnPhotoChange">🖼 Change photo</button>
-              <button type="button" class="action compact-btn" id="photoCropBtn" data-i18n="btnPhotoCrop">✂ Adjust frame</button>
+              <button type="button" class="action compact-btn" id="photoCropBtn" data-i18n="btnPhotoCrop">✂ Adjust frame &amp; track</button>
               <button type="button" class="action compact-btn photo-del-btn" id="photoRemoveBtn" data-i18n-title="tipPhotoRemove" title="Remove custom photo">×</button>
             </div>
             <label class="field photo-dim-field">
@@ -357,35 +357,51 @@
     <div class="help-popover-content" id="helpPopoverContent"></div>
   </div>
 
-  <!-- MODAL DOPASOWANIA ZDJĘCIA (MASKA PROPORCJI) -->
+  <!-- MODAL DOPASOWANIA ZDJĘCIA I POZYCJI TRASY -->
   <div class="photo-modal-backdrop" id="photoEditorBackdrop" hidden>
     <div class="photo-modal" id="photoEditorModal" role="dialog" aria-modal="true" aria-labelledby="photoEditorTitle">
       <div class="photo-modal-head">
-        <h2 id="photoEditorTitle" data-i18n="photoModalTitle">Adjust photo to video frame</h2>
+        <h2 id="photoEditorTitle" data-i18n="photoModalTitle">Adjust photo &amp; track</h2>
         <button type="button" class="faq-close-btn" id="photoModalCloseBtn" aria-label="Close">×</button>
+      </div>
+      <div class="photo-editor-tabs" role="tablist">
+        <button type="button" class="photo-tab-btn active" data-ed-tab="photo" data-i18n="photoTabImage">🖼 Adjust photo</button>
+        <button type="button" class="photo-tab-btn" data-ed-tab="track" data-i18n="photoTabTrack">〰 Move GPX track</button>
       </div>
       <div class="photo-modal-stage" id="photoEditorStage">
         <canvas id="photoEditorCanvas"></canvas>
-        <div class="photo-modal-hint" data-i18n="photoModalHint">Drag photo to position • Scroll or pinch to zoom</div>
+        <div class="photo-modal-hint" id="photoModalHint" data-i18n="photoModalHint">Drag photo to position • Scroll or pinch to zoom</div>
       </div>
       <div class="photo-modal-controls">
-        <div class="photo-mode-switch" role="group" aria-label="Fit mode">
-          <button type="button" class="photo-mode-btn active" data-fit="cover" data-i18n="photoFitCover">Fill frame</button>
-          <button type="button" class="photo-mode-btn" data-fit="blur" data-i18n="photoFitBlur">Whole + blurred bg</button>
+        <div class="photo-tab-panel" id="photoTabPanelImage">
+          <div class="photo-mode-switch" role="group" aria-label="Fit mode">
+            <button type="button" class="photo-mode-btn active" data-fit="cover" data-i18n="photoFitCover">Fill frame</button>
+            <button type="button" class="photo-mode-btn" data-fit="blur" data-i18n="photoFitBlur">Whole + blurred bg</button>
+          </div>
+          <div class="photo-sliders-row">
+            <label class="field">
+              <span data-i18n="lblPhotoZoom">Zoom:</span>
+              <input id="inPhotoModalZoom" type="range" min="1" max="3.5" step="0.02" value="1" />
+              <span id="photoModalZoomVal" style="color: var(--text); font-weight: 700; min-width: 40px;">100%</span>
+            </label>
+            <label class="field">
+              <span data-i18n="lblPhotoDim">Dim:</span>
+              <input id="inPhotoModalDim" type="range" min="0" max="75" step="5" value="25" />
+              <span id="photoModalDimVal" style="color: var(--text); font-weight: 700; min-width: 34px;">25%</span>
+            </label>
+            <button type="button" class="action compact-btn" id="photoRotateBtn" data-i18n="btnPhotoRotate">↻ Rotate 90°</button>
+            <button type="button" class="action compact-btn" id="photoResetCropBtn" data-i18n="btnPhotoReset">Reset</button>
+          </div>
         </div>
-        <div class="photo-sliders-row">
-          <label class="field">
-            <span data-i18n="lblPhotoZoom">Zoom:</span>
-            <input id="inPhotoModalZoom" type="range" min="1" max="3.5" step="0.02" value="1" />
-            <span id="photoModalZoomVal" style="color: var(--text); font-weight: 700; min-width: 40px;">100%</span>
-          </label>
-          <label class="field">
-            <span data-i18n="lblPhotoDim">Dim:</span>
-            <input id="inPhotoModalDim" type="range" min="0" max="75" step="5" value="25" />
-            <span id="photoModalDimVal" style="color: var(--text); font-weight: 700; min-width: 34px;">25%</span>
-          </label>
-          <button type="button" class="action compact-btn" id="photoRotateBtn" data-i18n="btnPhotoRotate">↻ Rotate 90°</button>
-          <button type="button" class="action compact-btn" id="photoResetCropBtn" data-i18n="btnPhotoReset">Reset</button>
+        <div class="photo-tab-panel" id="photoTabPanelTrack" hidden>
+          <div class="photo-sliders-row">
+            <label class="field">
+              <span data-i18n="lblTrackScale">Track size:</span>
+              <input id="inPhotoTrackScale" type="range" min="0.35" max="1.5" step="0.05" value="1" />
+              <span id="photoTrackScaleVal" style="color: var(--text); font-weight: 700; min-width: 40px;">100%</span>
+            </label>
+            <button type="button" class="action compact-btn" id="photoResetTrackBtn" data-i18n="btnTrackReset">Center track</button>
+          </div>
         </div>
       </div>
       <div class="photo-modal-foot">
