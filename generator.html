@@ -157,7 +157,7 @@
             </label>
             <label class="field">
               <input id="inShowLegend" type="checkbox" checked />
-              <span data-i18n="lblLegend">Legend</span>
+              <span data-i18n="lblLegend">Logs</span>
             </label>
           </div>
         </div>
@@ -199,6 +199,56 @@
               </label>
             </div>
             <div class="pois-grid" id="poisGrid"></div>
+          </div>
+        </div>
+
+        <!-- 4. PODSUMOWANIE -->
+        <div class="card" id="summaryCard">
+          <div class="section-head">
+            <div class="section-head-left">
+              <span class="step-badge">4</span>
+              <span class="section-title" data-i18n="secSummary">Summary</span>
+            </div>
+            <div class="section-head-actions">
+              <button type="button" class="collapse-btn" id="collapseSummaryBtn" aria-expanded="true" title="Toggle section">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="collapsible-body" id="summaryCardBody">
+            <div class="inputs">
+              <label class="field">
+                <input id="inShowSummary" type="checkbox" checked />
+                <span data-i18n="lblShowSummary">Add summary</span>
+              </label>
+            </div>
+            <div class="summary-options" id="summaryOptionsWrap">
+              <label class="summary-name-field">
+                <span data-i18n="lblSummaryName">Name:</span>
+                <input id="inSummaryName" type="text" class="slot-name-input" maxlength="60" placeholder="Custom title (optional)" data-i18n-placeholder="phSummaryName" />
+              </label>
+              <div class="inputs">
+                <label class="field">
+                  <input id="inSummaryDist" type="checkbox" checked />
+                  <span data-i18n="lblSummaryDist">Distance (km)</span>
+                </label>
+                <label class="field">
+                  <input id="inSummaryGain" type="checkbox" checked />
+                  <span data-i18n="lblSummaryGain">Elevation gain</span>
+                </label>
+                <label class="field">
+                  <input id="inSummaryAvgSpeed" type="checkbox" />
+                  <span data-i18n="lblSummaryAvgSpeed">Average speed</span>
+                </label>
+                <label class="field">
+                  <input id="inSummaryTime" type="checkbox" />
+                  <span data-i18n="lblSummaryTime">Ride time (hh:mm)</span>
+                </label>
+              </div>
+            </div>
           </div>
         </div>
 
