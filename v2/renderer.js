@@ -70,6 +70,190 @@
   }
 
   /* =========================================================
+     FORMATOWANIE DMS I BEZKOLIZYJNE WSPÓŁRZĘDNE (S / M)
+     ========================================================= */
+  function formatDMSComponent(deg, posChar, negChar) {
+    const hemi = deg >= 0 ? posChar : negChar;
+    const abs = Math.abs(deg);
+    let d = Math.floor(abs);
+    const remMin = (abs - d) * 60;
+    let m = Math.floor(remMin);
+    let s = Math.round((remMin - m) * 60);
+
+    if (s >= 60) {
+      s = 0;
+      m += 1;
+    }
+    if (m >= 60) {
+      m = 0;
+      d += 1;
+    }
+    return `${d}°${String(m).padStart(2, '0')}'${String(s).padStart(2, '0')}" ${hemi}`;
+  }
+
+  function formatDMSLines(lat, lon) {
+    return [
+      formatDMSComponent(lat, 'N', 'S'),
+      formatDMSComponent(lon, 'E', 'W')
+    ];
+  }
+
+  function countTrackHitsInRect(rect, screenTracks, margin = 6) {
+    const x0 = rect.x0 - margin;
+    const x1 = rect.x1 + margin;
+    const y0 = rect.y0 - margin;
+    const y1 = rect.y1 + margin;
+
+    let hits = 0;
+    for (const pts of screenTracks) {
+      if (!pts.length) continue;
+      if (pts[0].x >= x0 && pts[0].x <= x1 && pts[0].y >= y0 && pts[0].y <= y1) {
+        hits++;
+      }
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1];
+        const b = pts[i];
+        if (
+          Math.max(a.x, b.x) < x0 ||
+          Math.min(a.x, b.x) > x1 ||
+          Math.max(a.y, b.y) < y0 ||
+          Math.min(a.y, b.y) > y1
+        ) {
+          continue;
+        }
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const segLen = Math.hypot(dx, dy);
+        const steps = Math.max(1, Math.min(24, Math.ceil(segLen / 8)));
+        for (let k = 1; k <= steps; k++) {
+          const sx = a.x + (dx * k) / steps;
+          const sy = a.y + (dy * k) / steps;
+          if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) {
+            hits++;
+          }
+        }
+      }
+    }
+    return hits;
+  }
+
+  function drawTwoLineCoordPill(cp, unitSize, vp, screenTracks, pinObstacles, uiObstacles, placedRects) {
+    const { mapY, mapW, mapH } = vp;
+    const [line1, line2] = cp.lines;
+    const fontSize = Math.max(10, Math.round(unitSize * 0.0074));
+    const lineH = Math.round(fontSize * 1.32);
+    const padX = 8;
+    const padY = 5;
+
+    ctx.save();
+    ctx.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
+    const textW = Math.max(ctx.measureText(line1).width, ctx.measureText(line2).width);
+    const pillW = Math.round(textW + padX * 2);
+    const pillH = Math.round(lineH * 2 + padY * 2);
+
+    const x = cp.x;
+    const y = cp.y;
+    const minX = 6;
+    const maxX = Math.max(minX, mapW - pillW - 6);
+    const minY = mapY + 6;
+    const maxY = Math.max(minY, mapY + mapH - pillH - 6);
+
+    const d1 = Math.max(14, Math.round(unitSize * 0.014));
+    const d2 = Math.max(26, Math.round(unitSize * 0.026));
+    const distances = [d1, d2];
+
+    const dirsStart = [
+      (d) => ({ lx: x - pillW / 2, ly: y + d }),
+      (d) => ({ lx: x + d, ly: y - pillH / 2 }),
+      (d) => ({ lx: x - d - pillW, ly: y - pillH / 2 }),
+      (d) => ({ lx: x + d * 0.72, ly: y + d * 0.72 }),
+      (d) => ({ lx: x - d * 0.72 - pillW, ly: y + d * 0.72 }),
+      (d) => ({ lx: x + d * 0.72, ly: y - d * 0.72 - pillH }),
+      (d) => ({ lx: x - d * 0.72 - pillW, ly: y - d * 0.72 - pillH }),
+      (d) => ({ lx: x - pillW / 2, ly: y - d - pillH })
+    ];
+
+    const dirsEnd = [
+      (d) => ({ lx: x - pillW / 2, ly: y - d - pillH }),
+      (d) => ({ lx: x + d, ly: y - pillH / 2 }),
+      (d) => ({ lx: x - d - pillW, ly: y - pillH / 2 }),
+      (d) => ({ lx: x + d * 0.72, ly: y - d * 0.72 - pillH }),
+      (d) => ({ lx: x - d * 0.72 - pillW, ly: y - d * 0.72 - pillH }),
+      (d) => ({ lx: x + d * 0.72, ly: y + d * 0.72 }),
+      (d) => ({ lx: x - d * 0.72 - pillW, ly: y + d * 0.72 }),
+      (d) => ({ lx: x - pillW / 2, ly: y + d })
+    ];
+
+    const dirs = cp.isStart ? dirsStart : dirsEnd;
+    let best = null;
+
+    for (let distIdx = 0; distIdx < distances.length; distIdx++) {
+      const d = distances[distIdx];
+      for (let dirIdx = 0; dirIdx < dirs.length; dirIdx++) {
+        const raw = dirs[dirIdx](d);
+        const lx = Math.max(minX, Math.min(maxX, raw.lx));
+        const ly = Math.max(minY, Math.min(maxY, raw.ly));
+        const rect = { x0: lx, x1: lx + pillW, y0: ly, y1: ly + pillH };
+
+        let penalty = distIdx * 20 + dirIdx * 0.5;
+
+        for (const pObs of pinObstacles) {
+          if (rectsOverlap(rect, pObs, 4)) penalty += 25000;
+        }
+        for (const uObs of uiObstacles) {
+          if (rectsOverlap(rect, uObs, 5)) penalty += 40000;
+        }
+        for (const prevRect of placedRects) {
+          if (rectsOverlap(rect, prevRect, 5)) penalty += 30000;
+        }
+
+        const trackHits = countTrackHitsInRect(rect, screenTracks, 6);
+        penalty += trackHits * 250;
+
+        if (!best || penalty < best.penalty) {
+          best = { lx, ly, rect, penalty, distIdx, trackHits };
+        }
+        if (trackHits === 0 && penalty < 25) break;
+      }
+      if (best && best.trackHits === 0 && best.penalty < 25) break;
+    }
+
+    const fx = best ? best.lx : Math.max(minX, Math.min(maxX, x - pillW / 2));
+    const fy = best ? best.ly : Math.max(minY, Math.min(maxY, y + d1));
+    placedRects.push(best ? best.rect : { x0: fx, x1: fx + pillW, y0: fy, y1: fy + pillH });
+
+    // Delikatna linia łącząca, jeśli etykieta musiała odsunąć się dalej od kropki
+    if (best && best.distIdx > 0) {
+      const nearestX = Math.max(fx, Math.min(fx + pillW, x));
+      const nearestY = Math.max(fy, Math.min(fy + pillH, y));
+      ctx.strokeStyle = cp.colorHex;
+      ctx.globalAlpha = 0.72;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(nearestX, nearestY);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    ctx.fillStyle = 'rgba(11, 19, 17, 0.84)';
+    ctx.strokeStyle = cp.colorHex;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(fx, fy, pillW, pillH, 7);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const cx = fx + pillW / 2;
+    ctx.fillText(line1, cx, fy + padY + lineH * 0.5);
+    ctx.fillText(line2, cx, fy + padY + lineH * 1.5);
+    ctx.restore();
+  }
+
+  /* =========================================================
      OBSŁUGA WŁASNEGO ZDJĘCIA I POZYCJI TRASY
      ========================================================= */
   function getRotatedImageSize(img, rotation) {
@@ -1405,15 +1589,22 @@
       }
       for (let i = 1; i < pts.length; i++) {
         const cur = toScreen(pts[i].wx, pts[i].wy);
-        const dx = cur.x - prev.x;
-        const dy = cur.y - prev.y;
-        const segLen = Math.hypot(dx, dy);
-        const steps = Math.max(1, Math.min(20, Math.ceil(segLen / 12)));
-        for (let k = 1; k <= steps; k++) {
-          const sx = prev.x + (dx * k) / steps;
-          const sy = prev.y + (dy * k) / steps;
-          if (sx >= box.x0 && sx <= box.x1 && sy >= box.y0 && sy <= box.y1) {
-            trackHits++;
+        if (
+          Math.max(prev.x, cur.x) >= box.x0 &&
+          Math.min(prev.x, cur.x) <= box.x1 &&
+          Math.max(prev.y, cur.y) >= box.y0 &&
+          Math.min(prev.y, cur.y) <= box.y1
+        ) {
+          const dx = cur.x - prev.x;
+          const dy = cur.y - prev.y;
+          const segLen = Math.hypot(dx, dy);
+          const steps = Math.max(1, Math.min(20, Math.ceil(segLen / 12)));
+          for (let k = 1; k <= steps; k++) {
+            const sx = prev.x + (dx * k) / steps;
+            const sy = prev.y + (dy * k) / steps;
+            if (sx >= box.x0 && sx <= box.x1 && sy >= box.y0 && sy <= box.y1) {
+              trackHits++;
+            }
           }
         }
         prev = cur;
@@ -1976,6 +2167,8 @@
     }
 
     const photoCoordPills = [];
+    const pinObstacles = [];
+    const pinRad = unitSize * 0.0085 + 2;
 
     states.forEach(({ slot, st }, idx) => {
       const trk = slot.track;
@@ -2014,14 +2207,20 @@
         const startSp = worldToScreen(trk.pts[0].wx, trk.pts[0].wy);
         const startLabel = (!multiDay || idx === 0) ? 'S' : null;
         drawPin(startSp.x, startSp.y, unitSize, col.hex, startLabel);
+        pinObstacles.push({
+          x0: startSp.x - pinRad,
+          x1: startSp.x + pinRad,
+          y0: startSp.y - pinRad,
+          y1: startSp.y + pinRad
+        });
         if (isCustomPhoto && startLabel === 'S') {
           const p0 = trk.pts[0];
           photoCoordPills.push({
             x: startSp.x,
             y: startSp.y,
             colorHex: col.hex,
-            text: `${p0.lat.toFixed(4)}, ${p0.lon.toFixed(4)}`,
-            preferBelow: true
+            lines: formatDMSLines(p0.lat, p0.lon),
+            isStart: true
           });
         }
       }
@@ -2031,21 +2230,23 @@
         const endSp = worldToScreen(lastPt.wx, lastPt.wy);
         const endLabel = (!multiDay || idx === states.length - 1) ? 'M' : null;
         drawPin(endSp.x, endSp.y, unitSize, col.hex, endLabel);
+        pinObstacles.push({
+          x0: endSp.x - pinRad,
+          x1: endSp.x + pinRad,
+          y0: endSp.y - pinRad,
+          y1: endSp.y + pinRad
+        });
         if (isCustomPhoto && endLabel === 'M') {
           photoCoordPills.push({
             x: endSp.x,
             y: endSp.y,
             colorHex: col.hex,
-            text: `${lastPt.lat.toFixed(4)}, ${lastPt.lon.toFixed(4)}`,
-            preferBelow: false
+            lines: formatDMSLines(lastPt.lat, lastPt.lon),
+            isStart: false
           });
         }
       }
     });
-
-    for (const cp of photoCoordPills) {
-      drawFloatingPill(cp.x, cp.y, unitSize * 0.013, unitSize, mapY, mapW, mapH, cp.colorHex, cp.text, true, cp.preferBelow);
-    }
 
     const showPois = state.ui.showPoi;
     const showPoiLabels = state.ui.showPoiLabels;
@@ -2058,6 +2259,42 @@
           const baseOff = (poi.icon === 'pin' || poi.icon === 'flag') ? unitSize * 0.022 : unitSize * 0.013;
           drawFloatingPill(psp.x, psp.y, baseOff * poiScale, unitSize, mapY, mapW, mapH, poi.color.hex, poi.name, true);
         }
+      }
+    }
+
+    if (photoCoordPills.length > 0) {
+      const screenTracks = active.map((s) => s.track.pts.map((pt) => worldToScreen(pt.wx, pt.wy)));
+      const uiObs = [];
+      const wmInfo = getWatermarkRect(W, H, unitSize, isPortrait, mapY, mapH);
+      uiObs.push(wmInfo.rect);
+
+      if (showLegend && !isPortrait) {
+        const hud = getFloatingHudDimensions(W, unitSize, active.length);
+        uiObs.push({
+          x0: W - hud.boxW - hud.pad,
+          x1: W - hud.pad,
+          y0: hud.pad,
+          y1: hud.pad + hud.boxH
+        });
+      }
+      if (hasSummary && summaryAlpha > 0 && summaryPlace && summaryLayout) {
+        uiObs.push({
+          x0: summaryPlace.x,
+          x1: summaryPlace.x + summaryLayout.cardW,
+          y0: summaryPlace.y,
+          y1: summaryPlace.y + summaryLayout.cardH
+        });
+      }
+      if (showPois && state.pois.length > 0) {
+        for (const poi of state.pois) {
+          const psp = worldToScreen(poi.wx, poi.wy);
+          uiObs.push({ x0: psp.x - 10, x1: psp.x + 10, y0: psp.y - 16, y1: psp.y + 10 });
+        }
+      }
+
+      const placedCoordRects = [];
+      for (const cp of photoCoordPills) {
+        drawTwoLineCoordPill(cp, unitSize, vp, screenTracks, pinObstacles, uiObs, placedCoordRects);
       }
     }
 
