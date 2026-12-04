@@ -70,7 +70,7 @@
   }
 
   /* =========================================================
-     OBSŁUGA WŁASNEGO ZDJĘCIA (KADROWANIE, OBRÓT, BLUR-FIT)
+     OBSŁUGA WŁASNEGO ZDJĘCIA I POZYCJI TRASY
      ========================================================= */
   function getRotatedImageSize(img, rotation) {
     const rot = (((rotation || 0) % 360) + 360) % 360;
@@ -128,7 +128,6 @@
     };
     clampCustomPhotoPan(localPhoto, dstW, dstH);
 
-    // W trybie "Całe + rozmyte tło" najpierw wypełniamy tło rozmytym obrazkiem
     if (fitMode === 'blur' && !skipBlur) {
       const smallW = 128;
       const smallH = Math.max(64, Math.round((smallW * dstH) / Math.max(1, dstW)));
@@ -180,6 +179,20 @@
       targetCtx.fillRect(dstX, dstY, dstW, dstH);
       targetCtx.restore();
     }
+  }
+
+  function getEffectivePhotoCamera(photo, vp) {
+    if (!photo) return { wx: overviewCam.wx, wy: overviewCam.wy, z: overviewCam.z };
+    const scale = Math.max(0.35, Math.min(1.5, photo.trackScale || 1));
+    const effZ = Math.max(2, overviewCam.z + Math.log2(scale));
+    const effPxScale = Math.pow(2, effZ) * 256;
+    const offX = photo.trackOffsetX || 0;
+    const offY = photo.trackOffsetY || 0;
+    return {
+      wx: overviewCam.wx - (offX * vp.mapW) / effPxScale,
+      wy: overviewCam.wy - (offY * vp.mapH) / effPxScale,
+      z: effZ
+    };
   }
 
   function isOsmBlockedTile(img) {
@@ -702,7 +715,10 @@
     return list;
   }
 
-  function getCameraAtTime(ridePhaseT, camOffset = null, camAdjustT = 0, isStaticPhoto = false) {
+  function getCameraAtTime(ridePhaseT, camOffset = null, camAdjustT = 0, isStaticPhoto = false, state = null, vp = null) {
+    if (isStaticPhoto && state && vp) {
+      return getEffectivePhotoCamera(state.customPhoto, vp);
+    }
     if (isStaticPhoto) {
       return { wx: overviewCam.wx, wy: overviewCam.wy, z: overviewCam.z };
     }
@@ -906,7 +922,7 @@
     ctx.restore();
   }
 
-  function drawFloatingPill(x, y, offsetY, unitSize, mapY, mapW, mapH, borderColor, text, isSubtle = false) {
+  function drawFloatingPill(x, y, offsetY, unitSize, mapY, mapW, mapH, borderColor, text, isSubtle = false, preferBelow = false) {
     const clean = (text || '').trim();
     if (!clean) return;
     const fontSize = Math.max(11, Math.round(unitSize * (isSubtle ? 0.0076 : 0.0082)));
@@ -915,7 +931,7 @@
     ctx.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
 
     let shown = clean;
-    const maxW = unitSize * 0.14;
+    const maxW = unitSize * 0.16;
     while (ctx.measureText(shown).width > maxW && shown.length > 3) {
       shown = shown.slice(0, -2) + '…';
     }
@@ -927,8 +943,14 @@
     let lx = x - pillW / 2;
     lx = Math.max(6, Math.min(mapW - pillW - 6, lx));
 
-    let ly = y - offsetY - pillH;
-    if (ly < mapY + 6) ly = Math.min(mapY + mapH - pillH - 6, y + offsetY);
+    let ly;
+    if (preferBelow) {
+      ly = y + offsetY;
+      if (ly + pillH > mapY + mapH - 6) ly = Math.max(mapY + 6, y - offsetY - pillH);
+    } else {
+      ly = y - offsetY - pillH;
+      if (ly < mapY + 6) ly = Math.min(mapY + mapH - pillH - 6, y + offsetY);
+    }
 
     ctx.fillStyle = isSubtle ? 'rgba(11, 19, 17, 0.78)' : 'rgba(11, 19, 17, 0.88)';
     ctx.strokeStyle = borderColor;
@@ -1462,7 +1484,7 @@
       { id: 'bl', x: minX, y: Math.max(minY, wmInfo.rect.y0 - cardH - 10), dirX: -1, dirY: 1 }
     ];
 
-    const baseCam = getCameraAtTime(1, null, 0, isStaticPhoto);
+    const baseCam = getCameraAtTime(1, null, 0, isStaticPhoto, state, vp);
     let best = null;
 
     for (const c of candidates) {
@@ -1831,7 +1853,7 @@
     const currentSimMs = state.globalStartMs + rideT * state.globalSpanMs;
     const pulsePhase = state.isPaused ? 0 : (elapsedMs % 1400) / 1400;
 
-    const cam = getCameraAtTime(ridePhaseT, summaryPlace?.camOffset || null, camAdjustT, isCustomPhoto);
+    const cam = getCameraAtTime(ridePhaseT, summaryPlace?.camOffset || null, camAdjustT, isCustomPhoto, state, vp);
     lastCam = cam;
     setActiveRequestedStyle(styleKey);
     const provider = !isCustomPhoto ? state.providers[styleKey] : null;
@@ -1953,6 +1975,8 @@
       activeDayIdx = states[states.length - 1].st.status === 'finished' ? states.length - 1 : 0;
     }
 
+    const photoCoordPills = [];
+
     states.forEach(({ slot, st }, idx) => {
       const trk = slot.track;
       const col = slot.color;
@@ -1990,14 +2014,38 @@
         const startSp = worldToScreen(trk.pts[0].wx, trk.pts[0].wy);
         const startLabel = (!multiDay || idx === 0) ? 'S' : null;
         drawPin(startSp.x, startSp.y, unitSize, col.hex, startLabel);
+        if (isCustomPhoto && startLabel === 'S') {
+          const p0 = trk.pts[0];
+          photoCoordPills.push({
+            x: startSp.x,
+            y: startSp.y,
+            colorHex: col.hex,
+            text: `${p0.lat.toFixed(4)}, ${p0.lon.toFixed(4)}`,
+            preferBelow: true
+          });
+        }
       }
 
       if (!trk.isLoop && st.status === 'finished') {
-        const endSp = worldToScreen(trk.pts[trk.pts.length - 1].wx, trk.pts[trk.pts.length - 1].wy);
+        const lastPt = trk.pts[trk.pts.length - 1];
+        const endSp = worldToScreen(lastPt.wx, lastPt.wy);
         const endLabel = (!multiDay || idx === states.length - 1) ? 'M' : null;
         drawPin(endSp.x, endSp.y, unitSize, col.hex, endLabel);
+        if (isCustomPhoto && endLabel === 'M') {
+          photoCoordPills.push({
+            x: endSp.x,
+            y: endSp.y,
+            colorHex: col.hex,
+            text: `${lastPt.lat.toFixed(4)}, ${lastPt.lon.toFixed(4)}`,
+            preferBelow: false
+          });
+        }
       }
     });
+
+    for (const cp of photoCoordPills) {
+      drawFloatingPill(cp.x, cp.y, unitSize * 0.013, unitSize, mapY, mapW, mapH, cp.colorHex, cp.text, true, cp.preferBelow);
+    }
 
     const showPois = state.ui.showPoi;
     const showPoiLabels = state.ui.showPoiLabels;
@@ -2351,6 +2399,7 @@
     ctx,
     getLastCam: () => lastCam,
     getOverviewCam: () => overviewCam,
+    getEffectivePhotoCamera,
     invalidateMapCache,
     getMapViewport,
     syncVectorMapVisibility,
