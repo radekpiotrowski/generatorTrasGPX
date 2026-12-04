@@ -171,6 +171,13 @@ window.MAP_PROVIDERS = {
     maxZ: 17,
     url: (z, x, y) => `https://a.tile.opentopomap.org/${z}/${x}/${y}.png`
   },
+  stamen_toner_lite: {
+    label: { en: 'Black & White', pl: 'Black & White' },
+    attr: '© Stadia Maps • © Stamen Design • © OpenStreetMap',
+    maxZ: 18,
+    swatch: 'linear-gradient(135deg, #f8fafc 45%, #1e293b 55%)',
+    url: (z, x, y) => `https://tiles.stadiamaps.com/tiles/stamen_toner_lite/${z}/${x}/${y}.png?api_key=e694343e-b92c-4627-a82c-2016d324d6ff`
+  },
   esri_sat: {
     label: { en: 'Satellite', pl: 'Satelita' },
     attr: 'Tiles © Esri',
