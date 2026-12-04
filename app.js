@@ -38,6 +38,8 @@
   const collapseTracksBtn = document.getElementById('collapseTracksBtn');
   const poisCard = document.getElementById('poisCard');
   const collapsePoisBtn = document.getElementById('collapsePoisBtn');
+  const summaryCard = document.getElementById('summaryCard');
+  const collapseSummaryBtn = document.getElementById('collapseSummaryBtn');
   const pauseBtn = document.getElementById('pauseBtn');
   const recordBtn = document.getElementById('recordBtn');
   const resetBtn = document.getElementById('resetBtn');
@@ -61,6 +63,14 @@
   const inPoiScale = document.getElementById('inPoiScale');
   const poiScaleVal = document.getElementById('poiScaleVal');
   const inShowPoiOnElev = document.getElementById('inShowPoiOnElev');
+
+  const inShowSummary = document.getElementById('inShowSummary');
+  const summaryOptionsWrap = document.getElementById('summaryOptionsWrap');
+  const inSummaryName = document.getElementById('inSummaryName');
+  const inSummaryDist = document.getElementById('inSummaryDist');
+  const inSummaryGain = document.getElementById('inSummaryGain');
+  const inSummaryAvgSpeed = document.getElementById('inSummaryAvgSpeed');
+  const inSummaryTime = document.getElementById('inSummaryTime');
 
   const MAP_PROVIDERS = window.MAP_PROVIDERS || {
     osm: {
@@ -117,6 +127,7 @@
   let isLoadingSample = false;
   let lastSampleIdx = -1;
   let activeHelpBtn = null;
+  let summaryNameEditedByUser = false;
 
   let startTime = null;
   let rafId = null;
@@ -160,11 +171,17 @@
       useGpxPace: true,
       showElev: true,
       showHMax: true,
-      showLegend: false,
+      showLegend: true,
       showPoi: true,
       showPoiLabels: true,
       poiScale: 1,
-      showPoiOnElev: true
+      showPoiOnElev: true,
+      showSummary: true,
+      summaryName: '',
+      summaryDist: true,
+      summaryGain: true,
+      summaryAvgSpeed: false,
+      summaryTime: false
     },
     getActiveSlots,
     isMultiDayActive,
@@ -187,6 +204,21 @@
     appState.ui.showPoiLabels = inShowPoiLabels.checked;
     appState.ui.poiScale = parseFloat(inPoiScale.value) || 1;
     appState.ui.showPoiOnElev = inShowPoiOnElev.checked;
+
+    const sumOn = inShowSummary.checked;
+    appState.ui.showSummary = sumOn;
+    appState.ui.summaryName = inSummaryName.value;
+    appState.ui.summaryDist = inSummaryDist.checked;
+    appState.ui.summaryGain = inSummaryGain.checked;
+    appState.ui.summaryAvgSpeed = inSummaryAvgSpeed.checked;
+    appState.ui.summaryTime = inSummaryTime.checked;
+
+    summaryOptionsWrap.classList.toggle('disabled-group', !sumOn);
+    inSummaryName.disabled = !sumOn;
+    inSummaryDist.disabled = !sumOn;
+    inSummaryGain.disabled = !sumOn;
+    inSummaryAvgSpeed.disabled = !sumOn;
+    inSummaryTime.disabled = !sumOn;
   }
 
   function applyAspectRatio(val) {
@@ -381,12 +413,19 @@
     collapsePoisBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
   });
 
+  collapseSummaryBtn.addEventListener('click', () => {
+    const collapsed = summaryCard.classList.toggle('collapsed');
+    collapseSummaryBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+  });
+
   function updateMultiDayAndTimeSyncUI() {
     const wasDisabled = inMultiDay.disabled;
     const canMulti = getActiveSlots().length >= 2;
 
     inMultiDay.disabled = !canMulti;
-    if (!canMulti && inMultiDay.checked) {
+    if (wasDisabled && canMulti) {
+      inMultiDay.checked = true;
+    } else if (!canMulti && inMultiDay.checked) {
       inMultiDay.checked = false;
     }
 
@@ -521,6 +560,10 @@
     document.querySelectorAll('[data-i18n-title]').forEach((el) => {
       const key = el.dataset.i18nTitle;
       if (t[key] !== undefined) el.title = t[key];
+    });
+    document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+      const key = el.dataset.i18nPlaceholder;
+      if (t[key] !== undefined) el.placeholder = t[key];
     });
 
     if (activeHelpBtn && !helpPopover.hidden) {
@@ -838,7 +881,14 @@
       nameInp.title = t.tipName;
       nameInp.addEventListener('focus', () => { card.draggable = false; });
       nameInp.addEventListener('blur', () => { card.draggable = true; });
-      nameInp.addEventListener('input', () => { trk.name = nameInp.value; });
+      nameInp.addEventListener('input', () => {
+        trk.name = nameInp.value;
+        const firstActive = getActiveSlots()[0];
+        if (!summaryNameEditedByUser && firstActive === slot) {
+          inSummaryName.value = trk.name;
+          appState.ui.summaryName = trk.name;
+        }
+      });
 
       nameWrap.appendChild(grip);
       nameWrap.appendChild(dot);
@@ -1106,6 +1156,9 @@
       nextPoiId = 1;
       setPickMode(null);
       appState.isPaused = false;
+      summaryNameEditedByUser = false;
+      inSummaryName.value = '';
+      appState.ui.summaryName = '';
       updateMultiDayAndTimeSyncUI();
       updateResetBtnState();
       updatePauseBtnUI();
@@ -1120,6 +1173,11 @@
       if (rafId) cancelAnimationFrame(rafId);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       return;
+    }
+
+    if (!summaryNameEditedByUser) {
+      inSummaryName.value = active[0].track.name || '';
+      appState.ui.summaryName = inSummaryName.value;
     }
 
     updateMultiDayAndTimeSyncUI();
@@ -1234,6 +1292,7 @@
   function loop(ts) {
     if (!startTime) startTime = ts;
     const dur = getDurationMs();
+    const summaryActive = appState.ui.showSummary && getActiveSlots().length > 0;
     let elapsed;
 
     if (isRecording) {
@@ -1255,14 +1314,16 @@
         recordBtn.textContent = tr().recProg(pct);
         statusText.textContent = tr().recStatus(pct);
       }
-      if (recElapsed >= dur + 450 && !recStopScheduled && recRecorder && recRecorder.state === 'recording') {
+      const stopTarget = dur + (summaryActive ? 150 : 450);
+      if (recElapsed >= stopTarget && !recStopScheduled && recRecorder && recRecorder.state === 'recording') {
         recStopScheduled = true;
         recRecorder.stop();
       }
     } else if (appState.isPaused) {
       elapsed = pausedElapsed;
     } else {
-      elapsed = (ts - startTime) % (dur + 1200);
+      const loopTail = summaryActive ? 250 : 1200;
+      elapsed = (ts - startTime) % (dur + loopTail);
     }
 
     lastElapsed = Math.min(elapsed, dur);
@@ -1340,6 +1401,16 @@
   inShowPoi.addEventListener('change', syncUiFlagsToState);
   inShowPoiLabels.addEventListener('change', syncUiFlagsToState);
   inShowPoiOnElev.addEventListener('change', syncUiFlagsToState);
+
+  inShowSummary.addEventListener('change', syncUiFlagsToState);
+  inSummaryName.addEventListener('input', () => {
+    summaryNameEditedByUser = true;
+    syncUiFlagsToState();
+  });
+  inSummaryDist.addEventListener('change', syncUiFlagsToState);
+  inSummaryGain.addEventListener('change', syncUiFlagsToState);
+  inSummaryAvgSpeed.addEventListener('change', syncUiFlagsToState);
+  inSummaryTime.addEventListener('change', syncUiFlagsToState);
 
   fileInput.addEventListener('change', (e) => {
     if (e.target.files.length) loadFilesIntoSlots(e.target.files, null);
@@ -1448,9 +1519,9 @@
 
     if (rafId) cancelAnimationFrame(rafId);
 
-    // Rozgrzanie warstw rysowania (ślad, wykres, znak wodny, fonty) przed włączeniem nagrywania
+    // Rozgrzanie warstw rysowania (ślad, wykres, znak wodny, fonty, plakietka) przed włączeniem nagrywania
     const dur = getDurationMs();
-    Renderer.renderFrame(Math.round(dur * 0.25), appState);
+    Renderer.renderFrame(Math.round(dur * 0.96), appState);
     await new Promise((r) => requestAnimationFrame(r));
 
     pausedElapsed = 0;
