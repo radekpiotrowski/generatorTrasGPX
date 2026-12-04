@@ -124,7 +124,7 @@
       lblElev: 'Wykres wysokości',
       lblHMax: 'Max wysokość na wykresie',
       tipHMax: 'Pokaż na wykresie najwyższą wysokość (biała flaga + wysokość m n.p.m.)',
-      lblLegend: 'logi',
+      lblLegend: 'Logi',
       lblPois: 'Pokaż POI',
       lblPoiLabels: 'Etykiety POI',
       lblPoiSize: 'Rozmiar POI:',
