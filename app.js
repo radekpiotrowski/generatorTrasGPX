@@ -171,7 +171,7 @@
       useGpxPace: true,
       showElev: true,
       showHMax: true,
-      showLegend: true,
+      showLegend: false,
       showPoi: true,
       showPoiLabels: true,
       poiScale: 1,
