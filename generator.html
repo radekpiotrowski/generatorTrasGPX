@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <script defer src="https://cloud.umami.is/script.js" data-website-id="b32805f6-9d7a-4b08-9905-de7067fde64f"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
@@ -48,6 +49,7 @@
 
   <input id="fileInput" type="file" accept=".gpx,.zip,application/gpx+xml,application/zip,application/x-zip-compressed,text/xml" multiple />
   <input id="slotFileInput" type="file" accept=".gpx,.zip,application/gpx+xml,application/zip,application/x-zip-compressed,text/xml" multiple />
+  <input id="photoFileInput" type="file" accept="image/*" />
 
   <div class="page-shell">
     <div class="status-banner" id="statusText"></div>
@@ -87,13 +89,12 @@
           <div class="tracks-summary" id="tracksSummary"></div>
 
           <div class="collapsible-body" id="tracksCardBody">
-            <div class="section-hint" data-i18n="secTracksHint">Drag ⋮⋮ cards to reorder</div>
+            <div class="section-hint" id="tracksDragHint" data-i18n="secTracksHint" hidden>Drag ⋮⋮ cards to reorder</div>
             <div class="slots-grid" id="slotsGrid"></div>
           </div>
         </div>
 
         <!-- 2. FORMAT I OPCJE ANIMACJI -->
-       <!-- 2. FORMAT I OPCJE ANIMACJI -->
         <div class="card" id="settingsCard">
           <div class="section-head">
             <div class="section-head-left">
@@ -180,6 +181,16 @@
               <span class="section-title" data-i18n="secPois">POIs on map (optional)</span>
             </div>
             <div class="section-head-actions">
+              <button type="button" class="action compact-btn reset-btn" id="resetPoisBtn" disabled>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="3 6 5 6 21 6"></polyline>
+                  <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+                  <path d="M10 11v6"></path>
+                  <path d="M14 11v6"></path>
+                  <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+                </svg>
+                <span data-i18n="btnReset">Reset</span>
+              </button>
               <button type="button" class="collapse-btn" id="collapsePoisBtn" aria-expanded="true" title="Toggle section">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polyline points="6 9 12 15 18 9"></polyline>
@@ -272,8 +283,27 @@
             <span class="map-bar-label" data-i18n="lblMap">Map:</span>
             <div class="map-pills" id="mapPills" role="group" aria-label="Map style"></div>
           </div>
+
+          <div class="photo-toolbar" id="photoToolbar" hidden>
+            <div class="photo-toolbar-actions">
+              <button type="button" class="action compact-btn" id="photoChangeBtn" data-i18n="btnPhotoChange">🖼 Change photo</button>
+              <button type="button" class="action compact-btn" id="photoCropBtn" data-i18n="btnPhotoCrop">✂ Adjust frame &amp; track</button>
+              <button type="button" class="action compact-btn photo-del-btn" id="photoRemoveBtn" data-i18n-title="tipPhotoRemove" title="Remove custom photo">×</button>
+            </div>
+            <label class="field photo-dim-field">
+              <span data-i18n="lblPhotoDim">Dim:</span>
+              <input id="inPhotoDim" type="range" min="0" max="75" step="5" value="25" />
+              <span id="photoDimVal" style="color: var(--text); font-weight: 700; min-width: 34px;">25%</span>
+            </label>
+          </div>
+
           <div class="map-pause-row">
             <button type="button" class="action compact-btn pause-main-btn" id="pauseBtn" disabled data-i18n="btnPause">⏸ Pause</button>
+            <div class="timeline-scrubber">
+              <input id="inTimeline" type="range" min="0" max="15" step="0.01" value="0" disabled aria-label="Animation time" />
+              <span class="timeline-time" id="timelineVal">0.0 / 15.0 s</span>
+            </div>
+            <button type="button" class="action compact-btn finale-btn" id="finaleBtn" disabled data-i18n="btnFinale" data-i18n-title="tipFinale" title="Jump to the end to preview the full route and summary card">⏭ Finale</button>
           </div>
         </div>
 
@@ -292,6 +322,13 @@
 
         <div class="card export-card">
           <button type="button" class="action primary export-main-btn" id="recordBtn" disabled data-i18n="btnGenerate">Generate video</button>
+          <div class="export-result" id="exportResult" hidden>
+            <div class="export-result-msg" id="exportResultMsg"></div>
+            <div class="export-result-actions">
+              <button type="button" class="action compact-btn" id="downloadAgainBtn" data-i18n="btnDownloadAgain">⬇ Download again</button>
+              <button type="button" class="action compact-btn share-video-btn" id="shareVideoBtn" hidden data-i18n="btnShareVideo">📤 Share / Save video</button>
+            </div>
+          </div>
         </div>
 
       </div>
@@ -341,6 +378,60 @@
   <div class="help-popover" id="helpPopover" role="tooltip" hidden>
     <button type="button" class="help-popover-close" id="helpPopoverClose" aria-label="Close">×</button>
     <div class="help-popover-content" id="helpPopoverContent"></div>
+  </div>
+
+  <!-- MODAL DOPASOWANIA ZDJĘCIA I POZYCJI TRASY -->
+  <div class="photo-modal-backdrop" id="photoEditorBackdrop" hidden>
+    <div class="photo-modal" id="photoEditorModal" role="dialog" aria-modal="true" aria-labelledby="photoEditorTitle">
+      <div class="photo-modal-head">
+        <h2 id="photoEditorTitle" data-i18n="photoModalTitle">Adjust photo &amp; track</h2>
+        <button type="button" class="faq-close-btn" id="photoModalCloseBtn" aria-label="Close">×</button>
+      </div>
+      <div class="photo-editor-tabs" role="tablist">
+        <button type="button" class="photo-tab-btn active" data-ed-tab="photo" data-i18n="photoTabImage">🖼 Adjust photo</button>
+        <button type="button" class="photo-tab-btn" data-ed-tab="track" data-i18n="photoTabTrack">〰 Move GPX track</button>
+      </div>
+      <div class="photo-modal-stage" id="photoEditorStage">
+        <canvas id="photoEditorCanvas"></canvas>
+        <div class="photo-modal-hint" id="photoModalHint" data-i18n="photoModalHint">Drag photo to position • Scroll or pinch to zoom</div>
+      </div>
+      <div class="photo-modal-controls">
+        <div class="photo-tab-panel" id="photoTabPanelImage">
+          <div class="photo-mode-switch" role="group" aria-label="Fit mode">
+            <button type="button" class="photo-mode-btn active" data-fit="cover" data-i18n="photoFitCover">Fill frame</button>
+            <button type="button" class="photo-mode-btn" data-fit="blur" data-i18n="photoFitBlur">Whole + blurred bg</button>
+          </div>
+          <div class="photo-sliders-row">
+            <label class="field">
+              <span data-i18n="lblPhotoZoom">Zoom:</span>
+              <input id="inPhotoModalZoom" type="range" min="1" max="3.5" step="0.02" value="1" />
+              <span id="photoModalZoomVal" style="color: var(--text); font-weight: 700; min-width: 40px;">100%</span>
+            </label>
+            <label class="field">
+              <span data-i18n="lblPhotoDim">Dim:</span>
+              <input id="inPhotoModalDim" type="range" min="0" max="75" step="5" value="25" />
+              <span id="photoModalDimVal" style="color: var(--text); font-weight: 700; min-width: 34px;">25%</span>
+            </label>
+            <button type="button" class="action compact-btn" id="photoRotateBtn" data-i18n="btnPhotoRotate">↻ Rotate 90°</button>
+            <button type="button" class="action compact-btn" id="photoResetCropBtn" data-i18n="btnPhotoReset">Reset</button>
+          </div>
+        </div>
+        <div class="photo-tab-panel" id="photoTabPanelTrack" hidden>
+          <div class="photo-sliders-row">
+            <label class="field">
+              <span data-i18n="lblTrackScale">Track size:</span>
+              <input id="inPhotoTrackScale" type="range" min="0.35" max="1.5" step="0.05" value="1" />
+              <span id="photoTrackScaleVal" style="color: var(--text); font-weight: 700; min-width: 40px;">100%</span>
+            </label>
+            <button type="button" class="action compact-btn" id="photoResetTrackBtn" data-i18n="btnTrackReset">Center track</button>
+          </div>
+        </div>
+      </div>
+      <div class="photo-modal-foot">
+        <button type="button" class="action" id="photoCancelBtn" data-i18n="btnCancel">Cancel</button>
+        <button type="button" class="action primary" id="photoApplyBtn" data-i18n="btnApply">Apply</button>
+      </div>
+    </div>
   </div>
 
   <script src="./i18n.js"></script>

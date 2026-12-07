@@ -26,6 +26,9 @@
   const mapCacheCtx = mapCacheCanvas.getContext('2d');
   let mapCacheKey = '';
 
+  const photoBlurCanvas = document.createElement('canvas');
+  const photoBlurCtx = photoBlurCanvas.getContext('2d');
+
   const dotLayer = document.createElement('canvas');
   dotLayer.width = 96;
   dotLayer.height = 96;
@@ -64,6 +67,325 @@
 
   function lerp(a, b, t) {
     return a + (b - a) * t;
+  }
+
+  /* =========================================================
+     FORMATOWANIE DMS I BEZKOLIZYJNE WSPÓŁRZĘDNE (S / M)
+     ========================================================= */
+  function formatDMSComponent(deg, posChar, negChar) {
+    const hemi = deg >= 0 ? posChar : negChar;
+    const abs = Math.abs(deg);
+    let d = Math.floor(abs);
+    const remMin = (abs - d) * 60;
+    let m = Math.floor(remMin);
+    let s = Math.round((remMin - m) * 60);
+
+    if (s >= 60) {
+      s = 0;
+      m += 1;
+    }
+    if (m >= 60) {
+      m = 0;
+      d += 1;
+    }
+    return `${d}°${String(m).padStart(2, '0')}'${String(s).padStart(2, '0')}" ${hemi}`;
+  }
+
+  function formatDMSLines(lat, lon) {
+    return [
+      formatDMSComponent(lat, 'N', 'S'),
+      formatDMSComponent(lon, 'E', 'W')
+    ];
+  }
+
+  function countTrackHitsInRect(rect, screenTracks, margin = 6) {
+    const x0 = rect.x0 - margin;
+    const x1 = rect.x1 + margin;
+    const y0 = rect.y0 - margin;
+    const y1 = rect.y1 + margin;
+
+    let hits = 0;
+    for (const pts of screenTracks) {
+      if (!pts.length) continue;
+      if (pts[0].x >= x0 && pts[0].x <= x1 && pts[0].y >= y0 && pts[0].y <= y1) {
+        hits++;
+      }
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1];
+        const b = pts[i];
+        if (
+          Math.max(a.x, b.x) < x0 ||
+          Math.min(a.x, b.x) > x1 ||
+          Math.max(a.y, b.y) < y0 ||
+          Math.min(a.y, b.y) > y1
+        ) {
+          continue;
+        }
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const segLen = Math.hypot(dx, dy);
+        const steps = Math.max(1, Math.min(24, Math.ceil(segLen / 8)));
+        for (let k = 1; k <= steps; k++) {
+          const sx = a.x + (dx * k) / steps;
+          const sy = a.y + (dy * k) / steps;
+          if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) {
+            hits++;
+          }
+        }
+      }
+    }
+    return hits;
+  }
+
+  function drawTwoLineCoordPill(cp, unitSize, vp, screenTracks, pinObstacles, uiObstacles, placedRects) {
+    const fadeAlpha = cp.fadeAlpha !== undefined ? cp.fadeAlpha : 1;
+    if (fadeAlpha <= 0.01) return;
+
+    const { mapY, mapW, mapH } = vp;
+    const [line1, line2] = cp.lines;
+    const fontSize = Math.max(10, Math.round(unitSize * 0.0074));
+    const lineH = Math.round(fontSize * 1.32);
+    const padX = 8;
+    const padY = 5;
+
+    ctx.save();
+    ctx.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
+    const textW = Math.max(ctx.measureText(line1).width, ctx.measureText(line2).width);
+    const pillW = Math.round(textW + padX * 2);
+    const pillH = Math.round(lineH * 2 + padY * 2);
+
+    const x = cp.x;
+    const y = cp.y;
+    const minX = 6;
+    const maxX = Math.max(minX, mapW - pillW - 6);
+    const minY = mapY + 6;
+    const maxY = Math.max(minY, mapY + mapH - pillH - 6);
+
+    const d1 = Math.max(14, Math.round(unitSize * 0.014));
+    const d2 = Math.max(26, Math.round(unitSize * 0.026));
+    const distances = [d1, d2];
+
+    const dirsStart = [
+      (d) => ({ lx: x - pillW / 2, ly: y + d }),
+      (d) => ({ lx: x + d, ly: y - pillH / 2 }),
+      (d) => ({ lx: x - d - pillW, ly: y - pillH / 2 }),
+      (d) => ({ lx: x + d * 0.72, ly: y + d * 0.72 }),
+      (d) => ({ lx: x - d * 0.72 - pillW, ly: y + d * 0.72 }),
+      (d) => ({ lx: x + d * 0.72, ly: y - d * 0.72 - pillH }),
+      (d) => ({ lx: x - d * 0.72 - pillW, ly: y - d * 0.72 - pillH }),
+      (d) => ({ lx: x - pillW / 2, ly: y - d - pillH })
+    ];
+
+    const dirsEnd = [
+      (d) => ({ lx: x - pillW / 2, ly: y - d - pillH }),
+      (d) => ({ lx: x + d, ly: y - pillH / 2 }),
+      (d) => ({ lx: x - d - pillW, ly: y - pillH / 2 }),
+      (d) => ({ lx: x + d * 0.72, ly: y - d * 0.72 - pillH }),
+      (d) => ({ lx: x - d * 0.72 - pillW, ly: y - d * 0.72 - pillH }),
+      (d) => ({ lx: x + d * 0.72, ly: y + d * 0.72 }),
+      (d) => ({ lx: x - d * 0.72 - pillW, ly: y + d * 0.72 }),
+      (d) => ({ lx: x - pillW / 2, ly: y + d })
+    ];
+
+    const dirs = cp.isStart ? dirsStart : dirsEnd;
+    let best = null;
+
+    for (let distIdx = 0; distIdx < distances.length; distIdx++) {
+      const d = distances[distIdx];
+      for (let dirIdx = 0; dirIdx < dirs.length; dirIdx++) {
+        const raw = dirs[dirIdx](d);
+        const lx = Math.max(minX, Math.min(maxX, raw.lx));
+        const ly = Math.max(minY, Math.min(maxY, raw.ly));
+        const rect = { x0: lx, x1: lx + pillW, y0: ly, y1: ly + pillH };
+
+        let penalty = distIdx * 20 + dirIdx * 0.5;
+
+        for (const pObs of pinObstacles) {
+          if (rectsOverlap(rect, pObs, 4)) penalty += 25000;
+        }
+        for (const uObs of uiObstacles) {
+          if (rectsOverlap(rect, uObs, 5)) penalty += 40000;
+        }
+        for (const prevRect of placedRects) {
+          if (rectsOverlap(rect, prevRect, 5)) penalty += 30000;
+        }
+
+        const trackHits = countTrackHitsInRect(rect, screenTracks, 6);
+        penalty += trackHits * 250;
+
+        if (!best || penalty < best.penalty) {
+          best = { lx, ly, rect, penalty, distIdx, trackHits };
+        }
+        if (trackHits === 0 && penalty < 25) break;
+      }
+      if (best && best.trackHits === 0 && best.penalty < 25) break;
+    }
+
+    const fx = best ? best.lx : Math.max(minX, Math.min(maxX, x - pillW / 2));
+    const fy = best ? best.ly : Math.max(minY, Math.min(maxY, y + d1));
+    placedRects.push(best ? best.rect : { x0: fx, x1: fx + pillW, y0: fy, y1: fy + pillH });
+
+    const slideY = (1 - fadeAlpha) * 6;
+    const drawY = fy + slideY;
+    const baseOpacity = 0.65;
+    ctx.globalAlpha = baseOpacity * fadeAlpha;
+
+    // Delikatna linia łącząca, jeśli etykieta musiała odsunąć się dalej od kropki
+    if (best && best.distIdx > 0) {
+      const nearestX = Math.max(fx, Math.min(fx + pillW, x));
+      const nearestY = Math.max(drawY, Math.min(drawY + pillH, y));
+      ctx.save();
+      ctx.globalAlpha = baseOpacity * fadeAlpha * 0.72;
+      ctx.strokeStyle = cp.colorHex;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(nearestX, nearestY);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.fillStyle = 'rgba(11, 19, 17, 0.92)';
+    ctx.strokeStyle = cp.colorHex;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.roundRect(fx, drawY, pillW, pillH, 7);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const cx = fx + pillW / 2;
+    ctx.fillText(line1, cx, drawY + padY + lineH * 0.5);
+    ctx.fillText(line2, cx, drawY + padY + lineH * 1.5);
+    ctx.restore();
+  }
+
+  /* =========================================================
+     OBSŁUGA WŁASNEGO ZDJĘCIA I POZYCJI TRASY
+     ========================================================= */
+  function getRotatedImageSize(img, rotation) {
+    const rot = (((rotation || 0) % 360) + 360) % 360;
+    const rawW = img.naturalWidth || img.width || 1;
+    const rawH = img.naturalHeight || img.height || 1;
+    const swap = rot === 90 || rot === 270;
+    return {
+      rot,
+      rawW,
+      rawH,
+      rotW: swap ? rawH : rawW,
+      rotH: swap ? rawW : rawH
+    };
+  }
+
+  function drawRotatedPhoto(c, img, cx, cy, drawW, drawH, rotation) {
+    const rot = (((rotation || 0) % 360) + 360) % 360;
+    c.save();
+    c.translate(cx, cy);
+    if (rot !== 0) c.rotate((rot * Math.PI) / 180);
+    const w = (rot === 90 || rot === 270) ? drawH : drawW;
+    const h = (rot === 90 || rot === 270) ? drawW : drawH;
+    c.drawImage(img, -w / 2, -h / 2, w, h);
+    c.restore();
+  }
+
+  function clampCustomPhotoPan(photo, dstW, dstH) {
+    if (!photo || !photo.img) return;
+    const { rotW, rotH } = getRotatedImageSize(photo.img, photo.rotation);
+    const zoom = Math.max(1, photo.zoom || 1);
+    const baseScale = photo.fitMode === 'blur'
+      ? Math.min(dstW / rotW, dstH / rotH)
+      : Math.max(dstW / rotW, dstH / rotH);
+    const drawW = rotW * baseScale * zoom;
+    const drawH = rotH * baseScale * zoom;
+
+    const maxPanX = Math.abs(drawW - dstW) / (2 * Math.max(1, dstW));
+    const maxPanY = Math.abs(drawH - dstH) / (2 * Math.max(1, dstH));
+
+    photo.panX = Math.max(-maxPanX, Math.min(maxPanX, photo.panX || 0));
+    photo.panY = Math.max(-maxPanY, Math.min(maxPanY, photo.panY || 0));
+  }
+
+  function drawCustomPhotoBackground(targetCtx, photo, dstX, dstY, dstW, dstH, opts = {}) {
+    if (!photo || !photo.img) return;
+    const { skipBlur = false, skipDim = false } = opts;
+    const { rotW, rotH } = getRotatedImageSize(photo.img, photo.rotation);
+    const zoom = Math.max(1, photo.zoom || 1);
+    const fitMode = photo.fitMode === 'blur' ? 'blur' : 'cover';
+
+    const localPhoto = {
+      ...photo,
+      panX: photo.panX || 0,
+      panY: photo.panY || 0
+    };
+    clampCustomPhotoPan(localPhoto, dstW, dstH);
+
+    if (fitMode === 'blur' && !skipBlur) {
+      const smallW = 128;
+      const smallH = Math.max(64, Math.round((smallW * dstH) / Math.max(1, dstW)));
+      if (photoBlurCanvas.width !== smallW || photoBlurCanvas.height !== smallH) {
+        photoBlurCanvas.width = smallW;
+        photoBlurCanvas.height = smallH;
+      }
+      const bgScale = Math.max(smallW / rotW, smallH / rotH) * 1.15;
+      photoBlurCtx.clearRect(0, 0, smallW, smallH);
+      photoBlurCtx.save();
+      photoBlurCtx.imageSmoothingEnabled = true;
+      photoBlurCtx.imageSmoothingQuality = 'high';
+      if ('filter' in photoBlurCtx) {
+        photoBlurCtx.filter = 'blur(8px)';
+      }
+      drawRotatedPhoto(photoBlurCtx, photo.img, smallW / 2, smallH / 2, rotW * bgScale, rotH * bgScale, photo.rotation);
+      photoBlurCtx.restore();
+
+      targetCtx.save();
+      targetCtx.imageSmoothingEnabled = true;
+      targetCtx.imageSmoothingQuality = 'high';
+      targetCtx.drawImage(photoBlurCanvas, dstX, dstY, dstW, dstH);
+      targetCtx.fillStyle = 'rgba(0, 0, 0, 0.30)';
+      targetCtx.fillRect(dstX, dstY, dstW, dstH);
+      targetCtx.restore();
+    }
+
+    const baseScale = fitMode === 'blur'
+      ? Math.min(dstW / rotW, dstH / rotH)
+      : Math.max(dstW / rotW, dstH / rotH);
+    const drawW = rotW * baseScale * zoom;
+    const drawH = rotH * baseScale * zoom;
+    const cx = dstX + dstW / 2 + localPhoto.panX * dstW;
+    const cy = dstY + dstH / 2 + localPhoto.panY * dstH;
+
+    targetCtx.save();
+    targetCtx.imageSmoothingEnabled = true;
+    targetCtx.imageSmoothingQuality = 'high';
+    if (fitMode === 'blur') {
+      targetCtx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+      targetCtx.shadowBlur = 22;
+    }
+    drawRotatedPhoto(targetCtx, photo.img, cx, cy, drawW, drawH, photo.rotation);
+    targetCtx.restore();
+
+    if (!skipDim && photo.dim > 0) {
+      targetCtx.save();
+      targetCtx.fillStyle = `rgba(0, 0, 0, ${Math.max(0, Math.min(0.85, photo.dim))})`;
+      targetCtx.fillRect(dstX, dstY, dstW, dstH);
+      targetCtx.restore();
+    }
+  }
+
+  function getEffectivePhotoCamera(photo, vp) {
+    if (!photo) return { wx: overviewCam.wx, wy: overviewCam.wy, z: overviewCam.z };
+    const scale = Math.max(0.35, Math.min(1.5, photo.trackScale || 1));
+    const effZ = Math.max(2, overviewCam.z + Math.log2(scale));
+    const effPxScale = Math.pow(2, effZ) * 256;
+    const offX = photo.trackOffsetX || 0;
+    const offY = photo.trackOffsetY || 0;
+    return {
+      wx: overviewCam.wx - (offX * vp.mapW) / effPxScale,
+      wy: overviewCam.wy - (offY * vp.mapH) / effPxScale,
+      z: effZ
+    };
   }
 
   function isOsmBlockedTile(img) {
@@ -121,7 +443,8 @@
 
   function syncVectorMapVisibility(state) {
     setActiveRequestedStyle(state.currentMapStyle);
-    const provider = state.providers[state.currentMapStyle];
+    const isPhoto = state.currentMapStyle === 'custom_photo';
+    const provider = !isPhoto ? state.providers[state.currentMapStyle] : null;
     const isVec = !!provider?.isVector;
     mlMapWrap.style.display = isVec ? 'block' : 'none';
     if (isVec) {
@@ -134,6 +457,7 @@
 
   function ensureVectorMap(state) {
     const styleKey = state.currentMapStyle;
+    if (styleKey === 'custom_photo') return null;
     const provider = state.providers[styleKey];
     if (!provider?.isVector || typeof maplibregl === 'undefined') return null;
     syncVectorMapVisibility(state);
@@ -181,7 +505,9 @@
     const spanY = Math.max(1e-5, maxWy - minWy);
     const midWx = (minWx + maxWx) / 2;
     const midWy = (minWy + maxWy) / 2;
-    const maxZ = state.providers[state.currentMapStyle]?.maxZ ?? 18;
+    const maxZ = state.currentMapStyle === 'custom_photo'
+      ? 18
+      : (state.providers[state.currentMapStyle]?.maxZ ?? 18);
 
     if (!showLegend) {
       const zx = Math.log2((mapW * 0.90) / (spanX * 256));
@@ -582,7 +908,13 @@
     return list;
   }
 
-  function getCameraAtTime(ridePhaseT, camOffset = null, camAdjustT = 0) {
+  function getCameraAtTime(ridePhaseT, camOffset = null, camAdjustT = 0, isStaticPhoto = false, state = null, vp = null) {
+    if (isStaticPhoto && state && vp) {
+      return getEffectivePhotoCamera(state.customPhoto, vp);
+    }
+    if (isStaticPhoto) {
+      return { wx: overviewCam.wx, wy: overviewCam.wy, z: overviewCam.z };
+    }
     const intro = Math.min(1, ridePhaseT / 0.15);
     const outro = Math.max(0, (ridePhaseT - 0.88) / 0.12);
     let zBoost = easeInOutCubic(intro) * 0.06 - easeInOutCubic(outro) * 0.06;
@@ -605,7 +937,14 @@
     if (!active.length) return [];
     const styleKey = state.currentMapStyle;
     setActiveRequestedStyle(styleKey);
+
+    if (styleKey === 'custom_photo') {
+      invalidateMapCache();
+      return [];
+    }
+
     const provider = state.providers[styleKey];
+    if (!provider) return [];
 
     if (provider.isVector) {
       const m = ensureVectorMap(state);
@@ -776,7 +1115,7 @@
     ctx.restore();
   }
 
-  function drawFloatingPill(x, y, offsetY, unitSize, mapY, mapW, mapH, borderColor, text, isSubtle = false) {
+  function drawFloatingPill(x, y, offsetY, unitSize, mapY, mapW, mapH, borderColor, text, isSubtle = false, preferBelow = false) {
     const clean = (text || '').trim();
     if (!clean) return;
     const fontSize = Math.max(11, Math.round(unitSize * (isSubtle ? 0.0076 : 0.0082)));
@@ -785,7 +1124,7 @@
     ctx.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
 
     let shown = clean;
-    const maxW = unitSize * 0.14;
+    const maxW = unitSize * 0.16;
     while (ctx.measureText(shown).width > maxW && shown.length > 3) {
       shown = shown.slice(0, -2) + '…';
     }
@@ -797,8 +1136,14 @@
     let lx = x - pillW / 2;
     lx = Math.max(6, Math.min(mapW - pillW - 6, lx));
 
-    let ly = y - offsetY - pillH;
-    if (ly < mapY + 6) ly = Math.min(mapY + mapH - pillH - 6, y + offsetY);
+    let ly;
+    if (preferBelow) {
+      ly = y + offsetY;
+      if (ly + pillH > mapY + mapH - 6) ly = Math.max(mapY + 6, y - offsetY - pillH);
+    } else {
+      ly = y - offsetY - pillH;
+      if (ly < mapY + 6) ly = Math.min(mapY + mapH - pillH - 6, y + offsetY);
+    }
 
     ctx.fillStyle = isSubtle ? 'rgba(11, 19, 17, 0.78)' : 'rgba(11, 19, 17, 0.88)';
     ctx.strokeStyle = borderColor;
@@ -1253,15 +1598,22 @@
       }
       for (let i = 1; i < pts.length; i++) {
         const cur = toScreen(pts[i].wx, pts[i].wy);
-        const dx = cur.x - prev.x;
-        const dy = cur.y - prev.y;
-        const segLen = Math.hypot(dx, dy);
-        const steps = Math.max(1, Math.min(20, Math.ceil(segLen / 12)));
-        for (let k = 1; k <= steps; k++) {
-          const sx = prev.x + (dx * k) / steps;
-          const sy = prev.y + (dy * k) / steps;
-          if (sx >= box.x0 && sx <= box.x1 && sy >= box.y0 && sy <= box.y1) {
-            trackHits++;
+        if (
+          Math.max(prev.x, cur.x) >= box.x0 &&
+          Math.min(prev.x, cur.x) <= box.x1 &&
+          Math.max(prev.y, cur.y) >= box.y0 &&
+          Math.min(prev.y, cur.y) <= box.y1
+        ) {
+          const dx = cur.x - prev.x;
+          const dy = cur.y - prev.y;
+          const segLen = Math.hypot(dx, dy);
+          const steps = Math.max(1, Math.min(20, Math.ceil(segLen / 12)));
+          for (let k = 1; k <= steps; k++) {
+            const sx = prev.x + (dx * k) / steps;
+            const sy = prev.y + (dy * k) / steps;
+            if (sx >= box.x0 && sx <= box.x1 && sy >= box.y0 && sy <= box.y1) {
+              trackHits++;
+            }
           }
         }
         prev = cur;
@@ -1280,24 +1632,26 @@
     return { uiPenalty, trackHits, score: uiPenalty + trackHits * 100 };
   }
 
-  function computeSummaryPlacement(state, vp, layout) {
+  function computeSummaryPlacement(state, vp, layout, isStaticPhoto) {
     const { W, H, unitSize, isPortrait, mapY, mapW, mapH, showLegend } = vp;
     const { cardW, cardH } = layout;
     const active = state.getActiveSlots();
     const edgePad = Math.max(12, Math.round(unitSize * 0.012));
-    const bottomSafe = 24;
+    const bottomSafe = isStaticPhoto ? 8 : 24;
 
     const uiObstacles = [];
     const wmInfo = getWatermarkRect(W, H, unitSize, isPortrait, mapY, mapH);
     uiObstacles.push(wmInfo.rect);
 
-    const attrW = Math.min(mapW * 0.45, 280);
-    uiObstacles.push({
-      x0: mapW - attrW,
-      x1: mapW,
-      y0: mapY + mapH - 24,
-      y1: mapY + mapH
-    });
+    if (!isStaticPhoto) {
+      const attrW = Math.min(mapW * 0.45, 280);
+      uiObstacles.push({
+        x0: mapW - attrW,
+        x1: mapW,
+        y0: mapY + mapH - 24,
+        y1: mapY + mapH
+      });
+    }
 
     if (showLegend && !isPortrait) {
       const hud = getFloatingHudDimensions(W, unitSize, active.length);
@@ -1330,7 +1684,7 @@
       { id: 'bl', x: minX, y: Math.max(minY, wmInfo.rect.y0 - cardH - 10), dirX: -1, dirY: 1 }
     ];
 
-    const baseCam = getCameraAtTime(1);
+    const baseCam = getCameraAtTime(1, null, 0, isStaticPhoto, state, vp);
     let best = null;
 
     for (const c of candidates) {
@@ -1342,7 +1696,7 @@
       }
     }
 
-    if (best.trackHits === 0 && best.uiPenalty === 0) {
+    if (isStaticPhoto || (best.trackHits === 0 && best.uiPenalty === 0)) {
       return { x: best.x, y: best.y, camOffset: null };
     }
 
@@ -1357,7 +1711,7 @@
         dWy: shiftPxY / baseScale,
         dz: -0.22
       };
-      const adjCam = getCameraAtTime(1, camOffset, 1);
+      const adjCam = getCameraAtTime(1, camOffset, 1, false);
       const rect = { x0: c.x, x1: c.x + cardW, y0: c.y, y1: c.y + cardH };
       const res = evaluateSummaryCandidate(rect, adjCam, state, vp, uiObstacles);
       if (!bestAdjusted || res.score < bestAdjusted.score) {
@@ -1372,10 +1726,10 @@
     return { x: best.x, y: best.y, camOffset: null };
   }
 
-  function drawSummaryCard(state, vp, summaryData, layout, x, y, alpha) {
+  function drawSummaryCard(state, vp, summaryData, layout, x, y, alpha, isStaticPhoto) {
     if (alpha <= 0.01) return;
-    const provider = state.providers[state.currentMapStyle];
-    const isDarkMap = !!provider?.darkAttr;
+    const provider = !isStaticPhoto ? state.providers[state.currentMapStyle] : null;
+    const isDarkMap = isStaticPhoto || !!provider?.darkAttr;
     const slideY = (1 - alpha) * 10;
     const drawY = y + slideY;
 
@@ -1403,7 +1757,6 @@
     ctx.lineWidth = 1.3;
     ctx.stroke();
 
-    // Górny pomarańczowy pasek akcentowy
     const barGrad = ctx.createLinearGradient(x + 18, 0, x + cardW - 18, 0);
     barGrad.addColorStop(0, '#fb923c');
     barGrad.addColorStop(1, '#ea580c');
@@ -1415,7 +1768,6 @@
     ctx.lineTo(x + cardW - 18, drawY + 1.6);
     ctx.stroke();
 
-    // Logo + marka GPX Alive
     const ix = x + padX;
     const iy = drawY + padY;
     drawGpxAliveIcon(ctx, ix, iy, logoSize);
@@ -1426,7 +1778,6 @@
     ctx.textBaseline = 'middle';
     ctx.fillText('GPX Alive', ix + logoSize + Math.round(logoSize * 0.36), iy + logoSize / 2 + 0.5);
 
-    // Własna nazwa bezpośrednio pod logo
     if (summaryData.title) {
       ctx.font = `800 ${titleFontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
       let shownTitle = summaryData.title;
@@ -1440,7 +1791,6 @@
       ctx.fillText(shownTitle, x + padX, drawY + titleOffsetY);
     }
 
-    // Separator + minikafelki statystyk
     if (summaryData.items.length > 0) {
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
       ctx.lineWidth = 1;
@@ -1670,11 +2020,16 @@
 
     if (!active.length) return;
 
+    const styleKey = state.currentMapStyle;
+    const isCustomPhoto = styleKey === 'custom_photo' && !!state.customPhoto?.img;
+
     const summaryData = getSummaryStats(state);
     const hasSummary = !!summaryData;
 
     let ridePhaseT;
     let rideT;
+    let rideStartMs;
+    let rideWindowMs;
     let summaryAlpha = 0;
     let camAdjustT = 0;
     let summaryLayout = null;
@@ -1683,6 +2038,8 @@
     if (hasSummary) {
       const summaryWindowMs = Math.min(3000, Math.max(800, dur * 0.45));
       const summaryStartMs = Math.max(500, dur - summaryWindowMs);
+      rideStartMs = summaryStartMs * 0.06;
+      rideWindowMs = summaryStartMs * 0.90;
       ridePhaseT = Math.min(1, elapsedMs / summaryStartMs);
       rideT = Math.max(0, Math.min(1, (ridePhaseT - 0.06) / 0.90));
       if (elapsedMs >= summaryStartMs) {
@@ -1690,9 +2047,11 @@
       }
       camAdjustT = Math.max(0, Math.min(1, (ridePhaseT - 0.78) / 0.22));
       summaryLayout = getSummaryCardLayout(vp, summaryData);
-      summaryPlace = computeSummaryPlacement(state, vp, summaryLayout);
+      summaryPlace = computeSummaryPlacement(state, vp, summaryLayout, isCustomPhoto);
     } else {
       const globalT = Math.min(1, elapsedMs / dur);
+      rideStartMs = dur * 0.08;
+      rideWindowMs = dur * 0.84;
       ridePhaseT = globalT;
       rideT = Math.max(0, Math.min(1, (globalT - 0.08) / 0.84));
     }
@@ -1700,11 +2059,10 @@
     const currentSimMs = state.globalStartMs + rideT * state.globalSpanMs;
     const pulsePhase = state.isPaused ? 0 : (elapsedMs % 1400) / 1400;
 
-    const cam = getCameraAtTime(ridePhaseT, summaryPlace?.camOffset || null, camAdjustT);
+    const cam = getCameraAtTime(ridePhaseT, summaryPlace?.camOffset || null, camAdjustT, isCustomPhoto, state, vp);
     lastCam = cam;
-    const styleKey = state.currentMapStyle;
     setActiveRequestedStyle(styleKey);
-    const provider = state.providers[styleKey];
+    const provider = !isCustomPhoto ? state.providers[styleKey] : null;
     const pxScale = Math.pow(2, cam.z) * 256;
 
     const worldToScreen = (wx, wy) => ({
@@ -1717,7 +2075,20 @@
     ctx.rect(0, mapY, mapW, mapH);
     ctx.clip();
 
-    if (provider.isVector) {
+    if (isCustomPhoto) {
+      const p = state.customPhoto;
+      const pKey = `photo|${p.id}|${mapW}|${mapH}|${p.fitMode}|${p.zoom.toFixed(3)}|${p.panX.toFixed(4)}|${p.panY.toFixed(4)}|${p.rotation}|${p.dim.toFixed(2)}`;
+      if (mapCacheKey !== pKey) {
+        if (mapCacheCanvas.width !== mapW || mapCacheCanvas.height !== mapH) {
+          mapCacheCanvas.width = mapW;
+          mapCacheCanvas.height = mapH;
+        }
+        mapCacheCtx.clearRect(0, 0, mapW, mapH);
+        drawCustomPhotoBackground(mapCacheCtx, p, 0, 0, mapW, mapH);
+        mapCacheKey = pKey;
+      }
+      ctx.drawImage(mapCacheCanvas, 0, mapY);
+    } else if (provider?.isVector) {
       const m = ensureVectorMap(state);
       if (m) {
         const [lon, lat] = worldToLonLat(cam.wx, cam.wy);
@@ -1726,7 +2097,7 @@
           ctx.drawImage(m.getCanvas(), 0, mapY, mapW, mapH);
         } catch {}
       }
-    } else {
+    } else if (provider) {
       const key = `${styleKey}|${mapW}|${mapH}|${cam.wx.toFixed(7)}|${cam.wy.toFixed(7)}|${cam.z.toFixed(5)}|${loadedTilesVersion}`;
       if (mapCacheKey !== key) {
         if (mapCacheCanvas.width !== mapW || mapCacheCanvas.height !== mapH) {
@@ -1810,6 +2181,11 @@
       activeDayIdx = states[states.length - 1].st.status === 'finished' ? states.length - 1 : 0;
     }
 
+    const photoCoordPills = [];
+    const pinObstacles = [];
+    const pinRad = unitSize * 0.0085 + 2;
+    const coordFadeMs = 420;
+
     states.forEach(({ slot, st }, idx) => {
       const trk = slot.track;
       const col = slot.color;
@@ -1847,12 +2223,51 @@
         const startSp = worldToScreen(trk.pts[0].wx, trk.pts[0].wy);
         const startLabel = (!multiDay || idx === 0) ? 'S' : null;
         drawPin(startSp.x, startSp.y, unitSize, col.hex, startLabel);
+        pinObstacles.push({
+          x0: startSp.x - pinRad,
+          x1: startSp.x + pinRad,
+          y0: startSp.y - pinRad,
+          y1: startSp.y + pinRad
+        });
+        if (isCustomPhoto && startLabel === 'S') {
+          const p0 = trk.pts[0];
+          photoCoordPills.push({
+            x: startSp.x,
+            y: startSp.y,
+            colorHex: col.hex,
+            lines: formatDMSLines(p0.lat, p0.lon),
+            isStart: true,
+            fadeAlpha: easeOutCubic(elapsedMs / coordFadeMs)
+          });
+        }
       }
 
       if (!trk.isLoop && st.status === 'finished') {
-        const endSp = worldToScreen(trk.pts[trk.pts.length - 1].wx, trk.pts[trk.pts.length - 1].wy);
+        const lastPt = trk.pts[trk.pts.length - 1];
+        const endSp = worldToScreen(lastPt.wx, lastPt.wy);
         const endLabel = (!multiDay || idx === states.length - 1) ? 'M' : null;
         drawPin(endSp.x, endSp.y, unitSize, col.hex, endLabel);
+        pinObstacles.push({
+          x0: endSp.x - pinRad,
+          x1: endSp.x + pinRad,
+          y0: endSp.y - pinRad,
+          y1: endSp.y + pinRad
+        });
+        if (isCustomPhoto && endLabel === 'M') {
+          const finishFrac = state.globalSpanMs > 0
+            ? Math.max(0, Math.min(1, (trk.simEndMs - state.globalStartMs) / state.globalSpanMs))
+            : 1;
+          const finishElapsedMs = rideStartMs + finishFrac * rideWindowMs;
+          const msSinceFinish = Math.max(0, elapsedMs - finishElapsedMs);
+          photoCoordPills.push({
+            x: endSp.x,
+            y: endSp.y,
+            colorHex: col.hex,
+            lines: formatDMSLines(lastPt.lat, lastPt.lon),
+            isStart: false,
+            fadeAlpha: easeOutCubic(msSinceFinish / coordFadeMs)
+          });
+        }
       }
     });
 
@@ -1870,6 +2285,42 @@
       }
     }
 
+    if (photoCoordPills.length > 0) {
+      const screenTracks = active.map((s) => s.track.pts.map((pt) => worldToScreen(pt.wx, pt.wy)));
+      const uiObs = [];
+      const wmInfo = getWatermarkRect(W, H, unitSize, isPortrait, mapY, mapH);
+      uiObs.push(wmInfo.rect);
+
+      if (showLegend && !isPortrait) {
+        const hud = getFloatingHudDimensions(W, unitSize, active.length);
+        uiObs.push({
+          x0: W - hud.boxW - hud.pad,
+          x1: W - hud.pad,
+          y0: hud.pad,
+          y1: hud.pad + hud.boxH
+        });
+      }
+      if (hasSummary && summaryAlpha > 0 && summaryPlace && summaryLayout) {
+        uiObs.push({
+          x0: summaryPlace.x,
+          x1: summaryPlace.x + summaryLayout.cardW,
+          y0: summaryPlace.y,
+          y1: summaryPlace.y + summaryLayout.cardH
+        });
+      }
+      if (showPois && state.pois.length > 0) {
+        for (const poi of state.pois) {
+          const psp = worldToScreen(poi.wx, poi.wy);
+          uiObs.push({ x0: psp.x - 10, x1: psp.x + 10, y0: psp.y - 16, y1: psp.y + 10 });
+        }
+      }
+
+      const placedCoordRects = [];
+      for (const cp of photoCoordPills) {
+        drawTwoLineCoordPill(cp, unitSize, vp, screenTracks, pinObstacles, uiObs, placedCoordRects);
+      }
+    }
+
     states.forEach(({ slot, st }, idx) => {
       if (multiDay && idx !== activeDayIdx) return;
       const dotSp = worldToScreen(st.wx, st.wy);
@@ -1883,14 +2334,16 @@
       drawFloatingPill(dotSp.x, dotSp.y, unitSize * 0.014, unitSize, mapY, mapW, mapH, slot.color.hex, slot.track.name, false);
     });
 
-    ctx.save();
-    ctx.font = `600 ${Math.round(unitSize * 0.0075)}px Inter, system-ui, sans-serif`;
-    const attrW = ctx.measureText(provider.attr).width + 14;
-    ctx.fillStyle = provider.darkAttr ? 'rgba(15,23,34,0.78)' : 'rgba(255,255,255,0.78)';
-    ctx.fillRect(mapW - attrW, mapY + mapH - 20, attrW, 20);
-    ctx.fillStyle = provider.darkAttr ? '#cbd5e1' : '#111827';
-    ctx.fillText(provider.attr, mapW - attrW + 7, mapY + mapH - 6);
-    ctx.restore();
+    if (!isCustomPhoto && provider) {
+      ctx.save();
+      ctx.font = `600 ${Math.round(unitSize * 0.0075)}px Inter, system-ui, sans-serif`;
+      const attrW = ctx.measureText(provider.attr).width + 14;
+      ctx.fillStyle = provider.darkAttr ? 'rgba(15,23,34,0.78)' : 'rgba(255,255,255,0.78)';
+      ctx.fillRect(mapW - attrW, mapY + mapH - 20, attrW, 20);
+      ctx.fillStyle = provider.darkAttr ? '#cbd5e1' : '#111827';
+      ctx.fillText(provider.attr, mapW - attrW + 7, mapY + mapH - 6);
+      ctx.restore();
+    }
 
     ctx.restore();
 
@@ -2197,7 +2650,7 @@
     }
 
     if (hasSummary && summaryAlpha > 0 && summaryPlace) {
-      drawSummaryCard(state, vp, summaryData, summaryLayout, summaryPlace.x, summaryPlace.y, summaryAlpha);
+      drawSummaryCard(state, vp, summaryData, summaryLayout, summaryPlace.x, summaryPlace.y, summaryAlpha, isCustomPhoto);
     }
   }
 
@@ -2205,11 +2658,15 @@
     canvas,
     ctx,
     getLastCam: () => lastCam,
+    getOverviewCam: () => overviewCam,
+    getEffectivePhotoCamera,
     invalidateMapCache,
     getMapViewport,
     syncVectorMapVisibility,
     computeOverviewCamera,
     preloadTiles,
-    renderFrame
+    renderFrame,
+    clampCustomPhotoPan,
+    drawCustomPhotoBackground
   };
 })();

@@ -14,8 +14,11 @@
   const { canvas, ctx } = Renderer;
   const I18N = window.GPX_I18N;
 
+  const PREFS_STORAGE_KEY = 'gpx_alive_prefs_v1';
+
   const fileInput = document.getElementById('fileInput');
   const slotFileInput = document.getElementById('slotFileInput');
+  const photoFileInput = document.getElementById('photoFileInput');
   const dropZone = document.getElementById('dropZone');
   const dropOverlay = document.getElementById('dropOverlay');
   const sampleBtnOverlay = document.getElementById('sampleBtnOverlay');
@@ -23,6 +26,33 @@
   const slotsGrid = document.getElementById('slotsGrid');
   const poisGrid = document.getElementById('poisGrid');
   const mapPills = document.getElementById('mapPills');
+
+  const photoToolbar = document.getElementById('photoToolbar');
+  const photoChangeBtn = document.getElementById('photoChangeBtn');
+  const photoCropBtn = document.getElementById('photoCropBtn');
+  const photoRemoveBtn = document.getElementById('photoRemoveBtn');
+  const inPhotoDim = document.getElementById('inPhotoDim');
+  const photoDimVal = document.getElementById('photoDimVal');
+
+  const photoEditorBackdrop = document.getElementById('photoEditorBackdrop');
+  const photoModalCloseBtn = document.getElementById('photoModalCloseBtn');
+  const photoEditorCanvas = document.getElementById('photoEditorCanvas');
+  const photoModalHint = document.getElementById('photoModalHint');
+  const photoTabButtons = [...document.querySelectorAll('.photo-tab-btn')];
+  const photoTabPanelImage = document.getElementById('photoTabPanelImage');
+  const photoTabPanelTrack = document.getElementById('photoTabPanelTrack');
+  const photoModeButtons = [...document.querySelectorAll('.photo-mode-btn')];
+  const inPhotoModalZoom = document.getElementById('inPhotoModalZoom');
+  const photoModalZoomVal = document.getElementById('photoModalZoomVal');
+  const inPhotoModalDim = document.getElementById('inPhotoModalDim');
+  const photoModalDimVal = document.getElementById('photoModalDimVal');
+  const photoRotateBtn = document.getElementById('photoRotateBtn');
+  const photoResetCropBtn = document.getElementById('photoResetCropBtn');
+  const inPhotoTrackScale = document.getElementById('inPhotoTrackScale');
+  const photoTrackScaleVal = document.getElementById('photoTrackScaleVal');
+  const photoResetTrackBtn = document.getElementById('photoResetTrackBtn');
+  const photoCancelBtn = document.getElementById('photoCancelBtn');
+  const photoApplyBtn = document.getElementById('photoApplyBtn');
 
   const faqOpenBtn = document.getElementById('faqOpenBtn');
   const faqCloseBtn = document.getElementById('faqCloseBtn');
@@ -36,14 +66,23 @@
 
   const tracksCard = document.getElementById('tracksCard');
   const collapseTracksBtn = document.getElementById('collapseTracksBtn');
+  const tracksDragHint = document.getElementById('tracksDragHint');
   const settingsCard = document.getElementById('settingsCard');
   const collapseSettingsBtn = document.getElementById('collapseSettingsBtn');
   const poisCard = document.getElementById('poisCard');
   const collapsePoisBtn = document.getElementById('collapsePoisBtn');
+  const resetPoisBtn = document.getElementById('resetPoisBtn');
   const summaryCard = document.getElementById('summaryCard');
   const collapseSummaryBtn = document.getElementById('collapseSummaryBtn');
   const pauseBtn = document.getElementById('pauseBtn');
+  const inTimeline = document.getElementById('inTimeline');
+  const timelineVal = document.getElementById('timelineVal');
+  const finaleBtn = document.getElementById('finaleBtn');
   const recordBtn = document.getElementById('recordBtn');
+  const exportResult = document.getElementById('exportResult');
+  const exportResultMsg = document.getElementById('exportResultMsg');
+  const downloadAgainBtn = document.getElementById('downloadAgainBtn');
+  const shareVideoBtn = document.getElementById('shareVideoBtn');
   const resetBtn = document.getElementById('resetBtn');
   const statusText = document.getElementById('statusText');
   const tracksSummary = document.getElementById('tracksSummary');
@@ -130,6 +169,15 @@
   let lastSampleIdx = -1;
   let activeHelpBtn = null;
   let summaryNameEditedByUser = false;
+  let savedMultiDayPref = null;
+
+  let draftPhoto = null;
+  let editorTab = 'photo'; // 'photo' | 'track'
+  let editorMaskRect = { x: 0, y: 0, w: 300, h: 300 };
+  let isEditorDragging = false;
+  const editorPointers = new Map();
+  let lastPinchDist = null;
+  let lastWarmedRecorderSig = '';
 
   let startTime = null;
   let rafId = null;
@@ -142,6 +190,7 @@
   let recWarmupFrames = 0;
   let pausedElapsed = 0;
   let lastElapsed = 0;
+  let lastExport = null;
 
   function getActiveSlots() {
     return slots.filter((s) => s.track !== null);
@@ -149,7 +198,7 @@
 
   function getDurationMs() {
     const sec = parseFloat(inDuration.value);
-    return Math.max(1, isNaN(sec) ? 15 : sec) * 1000;
+    return Math.max(1, Math.min(300, isNaN(sec) ? 15 : sec)) * 1000;
   }
 
   function isMultiDayActive() {
@@ -159,6 +208,21 @@
   const appState = {
     providers: MAP_PROVIDERS,
     currentMapStyle: Object.keys(MAP_PROVIDERS)[0] || 'osm',
+    customPhoto: {
+      id: 0,
+      img: null,
+      objectUrl: null,
+      name: '',
+      fitMode: 'cover',
+      zoom: 1,
+      panX: 0,
+      panY: 0,
+      rotation: 0,
+      dim: 0.25,
+      trackOffsetX: 0,
+      trackOffsetY: 0,
+      trackScale: 1
+    },
     pois: [],
     isPaused: false,
     globalMaxKm: 1,
@@ -170,7 +234,7 @@
     globalSpanMs: 1,
     useClockLabels: false,
     ui: {
-      useGpxPace: true,
+      useGpxPace: false,
       showElev: true,
       showHMax: true,
       showLegend: false,
@@ -196,6 +260,192 @@
       }
     }
   };
+
+  /* =========================================================
+     ZAPISYWANIE I PRZYWRACANIE USTAWIEŃ (localStorage)
+     ========================================================= */
+  function readSavedPrefs() {
+    try {
+      const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function savePrefs(partial = null) {
+    try {
+      const current = readSavedPrefs();
+      const next = {
+        ...current,
+        duration: Math.max(1, Math.min(300, Math.round(parseFloat(inDuration.value) || 15))),
+        timeSync: inTimeSync.value === 'relative' ? 'relative' : 'clock',
+        showElev: !!inShowElev.checked,
+        showHMax: !!inShowHMax.checked,
+        useGpxPace: !!inUseGpxPace.checked,
+        showLegend: !!inShowLegend.checked,
+        showPoi: !!inShowPoi.checked,
+        showPoiLabels: !!inShowPoiLabels.checked,
+        showPoiOnElev: !!inShowPoiOnElev.checked,
+        poiScale: parseFloat(inPoiScale.value) || 1,
+        showSummary: !!inShowSummary.checked,
+        summaryDist: !!inSummaryDist.checked,
+        summaryGain: !!inSummaryGain.checked,
+        summaryAvgSpeed: !!inSummaryAvgSpeed.checked,
+        summaryTime: !!inSummaryTime.checked
+      };
+      if (appState.currentMapStyle !== 'custom_photo' && MAP_PROVIDERS[appState.currentMapStyle]) {
+        next.mapStyle = appState.currentMapStyle;
+      }
+      if (savedMultiDayPref !== null) {
+        next.multiDay = savedMultiDayPref;
+      }
+      if (partial) {
+        Object.assign(next, partial);
+      }
+      localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+  }
+
+  function restoreSavedPrefs() {
+    const p = readSavedPrefs();
+
+    if (typeof p.mapStyle === 'string' && p.mapStyle !== 'custom_photo' && MAP_PROVIDERS[p.mapStyle]) {
+      appState.currentMapStyle = p.mapStyle;
+    }
+
+    if (typeof p.duration === 'number' && Number.isFinite(p.duration)) {
+      inDuration.value = String(Math.max(1, Math.min(300, Math.round(p.duration))));
+    }
+
+    if (p.timeSync === 'clock' || p.timeSync === 'relative') {
+      inTimeSync.value = p.timeSync;
+    }
+
+    if (typeof p.multiDay === 'boolean') {
+      savedMultiDayPref = p.multiDay;
+    }
+
+    if (typeof p.showElev === 'boolean') inShowElev.checked = p.showElev;
+    if (typeof p.showHMax === 'boolean') inShowHMax.checked = p.showHMax;
+    inUseGpxPace.checked = typeof p.useGpxPace === 'boolean' ? p.useGpxPace : false;
+    inShowLegend.checked = typeof p.showLegend === 'boolean' ? p.showLegend : false;
+
+    if (typeof p.showPoi === 'boolean') inShowPoi.checked = p.showPoi;
+    if (typeof p.showPoiLabels === 'boolean') inShowPoiLabels.checked = p.showPoiLabels;
+    if (typeof p.showPoiOnElev === 'boolean') inShowPoiOnElev.checked = p.showPoiOnElev;
+    if (typeof p.poiScale === 'number' && Number.isFinite(p.poiScale)) {
+      const clamped = Math.max(0.4, Math.min(2.5, p.poiScale));
+      inPoiScale.value = String(clamped);
+      poiScaleVal.textContent = `${Math.round(clamped * 100)}%`;
+    }
+
+    if (typeof p.showSummary === 'boolean') inShowSummary.checked = p.showSummary;
+    if (typeof p.summaryDist === 'boolean') inSummaryDist.checked = p.summaryDist;
+    if (typeof p.summaryGain === 'boolean') inSummaryGain.checked = p.summaryGain;
+    if (typeof p.summaryAvgSpeed === 'boolean') inSummaryAvgSpeed.checked = p.summaryAvgSpeed;
+    if (typeof p.summaryTime === 'boolean') inSummaryTime.checked = p.summaryTime;
+
+    const hasSavedAspect = typeof p.aspect === 'string' && aspectTiles.some((b) => b.dataset.aspect === p.aspect);
+    if (hasSavedAspect) {
+      applyAspectRatio(p.aspect, false);
+    } else {
+      const isMobilePortrait = window.matchMedia('(max-width: 768px)').matches && window.innerHeight > window.innerWidth;
+      if (isMobilePortrait) {
+        applyAspectRatio('1080x1920', false);
+      }
+    }
+  }
+
+  /* =========================================================
+     SUWAK CZASU ANIMACJI + FINAŁ + EKSPORT WIDEO
+     ========================================================= */
+  function updateTimelineUI(elapsedMs, durMs = getDurationMs()) {
+    const durSec = Math.max(1, durMs / 1000);
+    const curSec = Math.max(0, Math.min(durSec, elapsedMs / 1000));
+    inTimeline.max = durSec.toFixed(2);
+    inTimeline.value = curSec.toFixed(2);
+    timelineVal.textContent = `${curSec.toFixed(1)} / ${durSec.toFixed(1)} s`;
+  }
+
+  function updatePlaybackButtonsDisabled() {
+    const hasTracks = getActiveSlots().length > 0;
+    const locked = isRecording || !hasTracks;
+    pauseBtn.disabled = locked;
+    inTimeline.disabled = locked;
+    finaleBtn.disabled = locked;
+    recordBtn.disabled = locked;
+  }
+
+  function clearLastExport() {
+    if (lastExport && lastExport.url) {
+      try { URL.revokeObjectURL(lastExport.url); } catch {}
+    }
+    lastExport = null;
+    exportResult.hidden = true;
+    exportResultMsg.textContent = '';
+    shareVideoBtn.hidden = true;
+  }
+
+  function updateExportResultUI() {
+    if (!lastExport) {
+      exportResult.hidden = true;
+      return;
+    }
+    exportResultMsg.textContent = tr().exportSuccessMsg(lastExport.formatLabel);
+    exportResult.hidden = false;
+    shareVideoBtn.hidden = !lastExport.canShareFile;
+  }
+
+  function triggerExportDownload(exp) {
+    if (!exp || !exp.url) return;
+    const a = document.createElement('a');
+    a.href = exp.url;
+    a.download = exp.filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  downloadAgainBtn.addEventListener('click', () => {
+    triggerExportDownload(lastExport);
+  });
+
+  shareVideoBtn.addEventListener('click', async () => {
+    if (!lastExport || !lastExport.canShareFile || !lastExport.file) return;
+    try {
+      await navigator.share({
+        files: [lastExport.file],
+        title: 'GPX Alive'
+      });
+    } catch {}
+  });
+
+  inTimeline.addEventListener('input', () => {
+    if (!getActiveSlots().length || isRecording) return;
+    const dur = getDurationMs();
+    const sec = parseFloat(inTimeline.value) || 0;
+    const ms = Math.max(0, Math.min(dur, Math.round(sec * 1000)));
+    appState.isPaused = true;
+    pausedElapsed = ms;
+    lastElapsed = ms;
+    updatePauseBtnUI();
+    updateTimelineUI(ms, dur);
+    Renderer.renderFrame(ms, appState);
+  });
+
+  finaleBtn.addEventListener('click', () => {
+    if (!getActiveSlots().length || isRecording) return;
+    const dur = getDurationMs();
+    appState.isPaused = true;
+    pausedElapsed = dur;
+    lastElapsed = dur;
+    updatePauseBtnUI();
+    updateTimelineUI(dur, dur);
+    Renderer.renderFrame(dur, appState);
+  });
 
   function syncUiFlagsToState() {
     appState.ui.useGpxPace = inUseGpxPace.checked;
@@ -223,7 +473,7 @@
     inSummaryTime.disabled = !sumOn;
   }
 
-  function applyAspectRatio(val) {
+  function applyAspectRatio(val, savePref = true) {
     const targetBtn = aspectTiles.find((b) => b.dataset.aspect === val);
     if (!targetBtn) return;
     aspectTiles.forEach((b) => b.classList.toggle('active', b === targetBtn));
@@ -231,14 +481,502 @@
     canvas.width = w;
     canvas.height = h;
     Renderer.invalidateMapCache();
+    if (savePref) savePrefs({ aspect: val });
     if (getActiveSlots().length) {
       Renderer.computeOverviewCamera(appState);
       Renderer.preloadTiles(appState);
       if (!appState.isPaused) startAnimation();
+      else Renderer.renderFrame(lastElapsed, appState);
     } else {
       Renderer.syncVectorMapVisibility(appState);
     }
   }
+
+  /* =========================================================
+     WŁASNE ZDJĘCIE I EDYTOR MASKI + POZYCJI TRASY
+     ========================================================= */
+  function updatePhotoToolbarUI() {
+    const hasPhoto = !!appState.customPhoto.img;
+    const isPhotoActive = appState.currentMapStyle === 'custom_photo' && hasPhoto;
+    photoToolbar.hidden = !isPhotoActive;
+
+    const dimPct = Math.round(appState.customPhoto.dim * 100);
+    inPhotoDim.value = String(dimPct);
+    photoDimVal.textContent = `${dimPct}%`;
+
+    photoChangeBtn.disabled = isRecording;
+    photoCropBtn.disabled = isRecording;
+    photoRemoveBtn.disabled = isRecording;
+    inPhotoDim.disabled = isRecording;
+  }
+
+  function syncMapPillsActiveUI() {
+    mapPills.querySelectorAll('.map-pill').forEach((btn) => {
+      const isActive = btn.dataset.mapKey === appState.currentMapStyle;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+    });
+    updatePhotoToolbarUI();
+  }
+
+  function handlePhotoFileSelected(file) {
+    if (!file) return;
+    const objUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      if (appState.customPhoto.objectUrl) {
+        try { URL.revokeObjectURL(appState.customPhoto.objectUrl); } catch {}
+      }
+      appState.customPhoto.img = img;
+      appState.customPhoto.objectUrl = objUrl;
+      appState.customPhoto.name = file.name || 'photo';
+      appState.customPhoto.fitMode = 'cover';
+      appState.customPhoto.zoom = 1;
+      appState.customPhoto.panX = 0;
+      appState.customPhoto.panY = 0;
+      appState.customPhoto.rotation = 0;
+      appState.customPhoto.dim = (parseFloat(inPhotoDim.value) || 25) / 100;
+      appState.customPhoto.trackOffsetX = 0;
+      appState.customPhoto.trackOffsetY = 0;
+      appState.customPhoto.trackScale = 1;
+      appState.customPhoto.id++;
+
+      selectMapStyle('custom_photo');
+      openPhotoEditorModal();
+    };
+    img.onerror = () => {
+      try { URL.revokeObjectURL(objUrl); } catch {}
+      statusText.textContent = tr().errPhotoLoad;
+    };
+    img.src = objUrl;
+  }
+
+  function removeCustomPhoto() {
+    if (isRecording) return;
+    if (appState.customPhoto.objectUrl) {
+      try { URL.revokeObjectURL(appState.customPhoto.objectUrl); } catch {}
+    }
+    appState.customPhoto.img = null;
+    appState.customPhoto.objectUrl = null;
+    appState.customPhoto.name = '';
+    appState.customPhoto.trackOffsetX = 0;
+    appState.customPhoto.trackOffsetY = 0;
+    appState.customPhoto.trackScale = 1;
+    appState.customPhoto.id++;
+
+    const saved = readSavedPrefs().mapStyle;
+    const fallbackKey = (saved && MAP_PROVIDERS[saved]) ? saved : (Object.keys(MAP_PROVIDERS)[0] || 'osm');
+    if (appState.currentMapStyle === 'custom_photo') {
+      selectMapStyle(fallbackKey);
+    } else {
+      updatePhotoToolbarUI();
+    }
+  }
+
+  function setEditorTab(tab) {
+    const hasTracks = getActiveSlots().length > 0;
+    editorTab = (tab === 'track' && hasTracks) ? 'track' : 'photo';
+
+    photoTabButtons.forEach((b) => {
+      const isTrackTab = b.dataset.edTab === 'track';
+      if (isTrackTab) b.disabled = !hasTracks;
+      b.classList.toggle('active', b.dataset.edTab === editorTab);
+    });
+
+    photoTabPanelImage.hidden = editorTab !== 'photo';
+    photoTabPanelTrack.hidden = editorTab !== 'track';
+
+    const t = tr();
+    photoModalHint.textContent = editorTab === 'track' ? t.photoModalHintTrack : t.photoModalHint;
+    renderPhotoEditorCanvas();
+  }
+
+  function syncModalControlsFromDraft() {
+    if (!draftPhoto) return;
+    photoModeButtons.forEach((b) => {
+      b.classList.toggle('active', b.dataset.fit === draftPhoto.fitMode);
+    });
+    inPhotoModalZoom.value = draftPhoto.zoom.toFixed(2);
+    photoModalZoomVal.textContent = `${Math.round(draftPhoto.zoom * 100)}%`;
+
+    const dimPct = Math.round(draftPhoto.dim * 100);
+    inPhotoModalDim.value = String(dimPct);
+    photoModalDimVal.textContent = `${dimPct}%`;
+
+    const tScale = draftPhoto.trackScale || 1;
+    inPhotoTrackScale.value = tScale.toFixed(2);
+    photoTrackScaleVal.textContent = `${Math.round(tScale * 100)}%`;
+  }
+
+  function clampDraftTrackOffset() {
+    if (!draftPhoto) return;
+    draftPhoto.trackOffsetX = Math.max(-0.48, Math.min(0.48, draftPhoto.trackOffsetX || 0));
+    draftPhoto.trackOffsetY = Math.max(-0.48, Math.min(0.48, draftPhoto.trackOffsetY || 0));
+  }
+
+  function renderPhotoEditorCanvas() {
+    if (!draftPhoto || !draftPhoto.img || photoEditorBackdrop.hidden) return;
+    const edCtx = photoEditorCanvas.getContext('2d');
+    const stageW = 640;
+    const stageH = 440;
+    if (photoEditorCanvas.width !== stageW || photoEditorCanvas.height !== stageH) {
+      photoEditorCanvas.width = stageW;
+      photoEditorCanvas.height = stageH;
+    }
+
+    const vp = Renderer.getMapViewport(appState);
+    const targetRatio = vp.mapW / Math.max(1, vp.mapH);
+    const pad = 26;
+    const availW = stageW - pad * 2;
+    const availH = stageH - pad * 2;
+
+    let maskW, maskH;
+    if (availW / availH > targetRatio) {
+      maskH = availH;
+      maskW = Math.round(maskH * targetRatio);
+    } else {
+      maskW = availW;
+      maskH = Math.round(maskW / targetRatio);
+    }
+    const maskX = Math.round((stageW - maskW) / 2);
+    const maskY = Math.round((stageH - maskH) / 2);
+    editorMaskRect = { x: maskX, y: maskY, w: maskW, h: maskH };
+
+    Renderer.clampCustomPhotoPan(draftPhoto, maskW, maskH);
+    clampDraftTrackOffset();
+
+    edCtx.clearRect(0, 0, stageW, stageH);
+    edCtx.fillStyle = '#070d0b';
+    edCtx.fillRect(0, 0, stageW, stageH);
+
+    // 1. Całe zdjęcie poza maską (przygaszone)
+    edCtx.save();
+    Renderer.drawCustomPhotoBackground(edCtx, draftPhoto, maskX, maskY, maskW, maskH, {
+      unclipped: true,
+      skipBlur: true,
+      skipDim: true
+    });
+    edCtx.fillStyle = 'rgba(6, 12, 10, 0.72)';
+    edCtx.fillRect(0, 0, stageW, stageH);
+    edCtx.restore();
+
+    // 2. Wyraźny podgląd w masce docelowych proporcji
+    edCtx.save();
+    edCtx.beginPath();
+    edCtx.rect(maskX, maskY, maskW, maskH);
+    edCtx.clip();
+
+    Renderer.drawCustomPhotoBackground(edCtx, draftPhoto, maskX, maskY, maskW, maskH, {
+      unclipped: false,
+      skipBlur: false,
+      skipDim: false
+    });
+
+    // 3. Zarys aktywnych tras GPX wewnątrz maski
+    const active = getActiveSlots();
+    if (active.length > 0) {
+      const effCam = Renderer.getEffectivePhotoCamera(draftPhoto, vp);
+      const pxScale = Math.pow(2, effCam.z) * 256 * (maskW / vp.mapW);
+      const toMask = (wx, wy) => ({
+        x: maskX + maskW / 2 + (wx - effCam.wx) * pxScale,
+        y: maskY + maskH / 2 + (wy - effCam.wy) * pxScale
+      });
+
+      const isTrackTab = editorTab === 'track';
+      for (const s of active) {
+        const pts = s.track.pts;
+        if (pts.length < 2) continue;
+        edCtx.save();
+        edCtx.beginPath();
+        const p0 = toMask(pts[0].wx, pts[0].wy);
+        edCtx.moveTo(p0.x, p0.y);
+        for (let i = 1; i < pts.length; i++) {
+          const sp = toMask(pts[i].wx, pts[i].wy);
+          edCtx.lineTo(sp.x, sp.y);
+        }
+        edCtx.lineCap = 'round';
+        edCtx.lineJoin = 'round';
+        edCtx.strokeStyle = 'rgba(0, 0, 0, 0.55)';
+        edCtx.lineWidth = isTrackTab ? 6 : 5;
+        edCtx.stroke();
+
+        edCtx.strokeStyle = s.color.hex;
+        edCtx.globalAlpha = isTrackTab ? 0.98 : 0.78;
+        edCtx.lineWidth = isTrackTab ? 3.4 : 2.6;
+        if (!isTrackTab) edCtx.setLineDash([7, 5]);
+        edCtx.stroke();
+        edCtx.setLineDash([]);
+
+        if (isTrackTab) {
+          const pEnd = toMask(pts[pts.length - 1].wx, pts[pts.length - 1].wy);
+          edCtx.fillStyle = s.color.hex;
+          edCtx.strokeStyle = '#ffffff';
+          edCtx.lineWidth = 2;
+          edCtx.beginPath();
+          edCtx.arc(p0.x, p0.y, 5, 0, Math.PI * 2);
+          edCtx.fill();
+          edCtx.stroke();
+          if (!s.track.isLoop) {
+            edCtx.beginPath();
+            edCtx.arc(pEnd.x, pEnd.y, 5, 0, Math.PI * 2);
+            edCtx.fill();
+            edCtx.stroke();
+          }
+        }
+        edCtx.restore();
+      }
+    }
+
+    // 4. Siatka trójpodziału podczas przeciągania
+    if (isEditorDragging) {
+      edCtx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+      edCtx.lineWidth = 1;
+      edCtx.beginPath();
+      edCtx.moveTo(maskX + maskW / 3, maskY);
+      edCtx.lineTo(maskX + maskW / 3, maskY + maskH);
+      edCtx.moveTo(maskX + (maskW * 2) / 3, maskY);
+      edCtx.lineTo(maskX + (maskW * 2) / 3, maskY + maskH);
+      edCtx.moveTo(maskX, maskY + maskH / 3);
+      edCtx.lineTo(maskX + maskW, maskY + maskH / 3);
+      edCtx.moveTo(maskX, maskY + (maskH * 2) / 3);
+      edCtx.lineTo(maskX + maskW, maskY + (maskH * 2) / 3);
+      edCtx.stroke();
+    }
+    edCtx.restore();
+
+    // 5. Ramka maski + narożniki
+    edCtx.save();
+    edCtx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    edCtx.lineWidth = 1.6;
+    edCtx.strokeRect(maskX, maskY, maskW, maskH);
+
+    const cLen = 14;
+    edCtx.strokeStyle = '#fb923c';
+    edCtx.lineWidth = 3;
+    edCtx.beginPath();
+    edCtx.moveTo(maskX, maskY + cLen); edCtx.lineTo(maskX, maskY); edCtx.lineTo(maskX + cLen, maskY);
+    edCtx.moveTo(maskX + maskW - cLen, maskY); edCtx.lineTo(maskX + maskW, maskY); edCtx.lineTo(maskX + maskW, maskY + cLen);
+    edCtx.moveTo(maskX, maskY + maskH - cLen); edCtx.lineTo(maskX, maskY + maskH); edCtx.lineTo(maskX + cLen, maskY + maskH);
+    edCtx.moveTo(maskX + maskW - cLen, maskY + maskH); edCtx.lineTo(maskX + maskW, maskY + maskH); edCtx.lineTo(maskX + maskW, maskY + maskH - cLen);
+    edCtx.stroke();
+    edCtx.restore();
+  }
+
+  function openPhotoEditorModal() {
+    if (!appState.customPhoto.img || isRecording) return;
+    closeHelpPopover();
+    closeFaqDrawer();
+    draftPhoto = { ...appState.customPhoto };
+    editorPointers.clear();
+    isEditorDragging = false;
+    lastPinchDist = null;
+    photoEditorBackdrop.hidden = false;
+    syncModalControlsFromDraft();
+    setEditorTab('photo');
+    requestAnimationFrame(renderPhotoEditorCanvas);
+  }
+
+  function closePhotoEditorModal() {
+    photoEditorBackdrop.hidden = true;
+    draftPhoto = null;
+    editorPointers.clear();
+    isEditorDragging = false;
+    lastPinchDist = null;
+  }
+
+  function applyPhotoEditorChanges() {
+    if (!draftPhoto) {
+      closePhotoEditorModal();
+      return;
+    }
+    Object.assign(appState.customPhoto, draftPhoto);
+    appState.customPhoto.id++;
+    Renderer.invalidateMapCache();
+    updatePhotoToolbarUI();
+    closePhotoEditorModal();
+    if (getActiveSlots().length) {
+      if (!appState.isPaused) startAnimation();
+      else Renderer.renderFrame(lastElapsed, appState);
+    }
+  }
+
+  photoFileInput.addEventListener('change', (e) => {
+    if (e.target.files && e.target.files[0]) {
+      handlePhotoFileSelected(e.target.files[0]);
+    }
+    photoFileInput.value = '';
+  });
+
+  photoChangeBtn.addEventListener('click', () => {
+    if (isRecording) return;
+    photoFileInput.value = '';
+    photoFileInput.click();
+  });
+
+  photoCropBtn.addEventListener('click', openPhotoEditorModal);
+  photoRemoveBtn.addEventListener('click', removeCustomPhoto);
+
+  inPhotoDim.addEventListener('input', () => {
+    const pct = parseFloat(inPhotoDim.value) || 0;
+    appState.customPhoto.dim = pct / 100;
+    appState.customPhoto.id++;
+    photoDimVal.textContent = `${Math.round(pct)}%`;
+    Renderer.invalidateMapCache();
+  });
+
+  photoTabButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (btn.disabled) return;
+      setEditorTab(btn.dataset.edTab);
+    });
+  });
+
+  photoModalCloseBtn.addEventListener('click', closePhotoEditorModal);
+  photoCancelBtn.addEventListener('click', closePhotoEditorModal);
+  photoApplyBtn.addEventListener('click', applyPhotoEditorChanges);
+  photoEditorBackdrop.addEventListener('click', (e) => {
+    if (e.target === photoEditorBackdrop) closePhotoEditorModal();
+  });
+
+  photoModeButtons.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!draftPhoto) return;
+      draftPhoto.fitMode = btn.dataset.fit === 'blur' ? 'blur' : 'cover';
+      draftPhoto.zoom = 1;
+      draftPhoto.panX = 0;
+      draftPhoto.panY = 0;
+      syncModalControlsFromDraft();
+      renderPhotoEditorCanvas();
+    });
+  });
+
+  inPhotoModalZoom.addEventListener('input', () => {
+    if (!draftPhoto) return;
+    draftPhoto.zoom = Math.max(1, Math.min(3.5, parseFloat(inPhotoModalZoom.value) || 1));
+    photoModalZoomVal.textContent = `${Math.round(draftPhoto.zoom * 100)}%`;
+    renderPhotoEditorCanvas();
+  });
+
+  inPhotoModalDim.addEventListener('input', () => {
+    if (!draftPhoto) return;
+    const pct = parseFloat(inPhotoModalDim.value) || 0;
+    draftPhoto.dim = pct / 100;
+    photoModalDimVal.textContent = `${Math.round(pct)}%`;
+    renderPhotoEditorCanvas();
+  });
+
+  photoRotateBtn.addEventListener('click', () => {
+    if (!draftPhoto) return;
+    draftPhoto.rotation = (draftPhoto.rotation + 90) % 360;
+    draftPhoto.panX = 0;
+    draftPhoto.panY = 0;
+    renderPhotoEditorCanvas();
+  });
+
+  photoResetCropBtn.addEventListener('click', () => {
+    if (!draftPhoto) return;
+    draftPhoto.fitMode = 'cover';
+    draftPhoto.zoom = 1;
+    draftPhoto.panX = 0;
+    draftPhoto.panY = 0;
+    draftPhoto.rotation = 0;
+    syncModalControlsFromDraft();
+    renderPhotoEditorCanvas();
+  });
+
+  inPhotoTrackScale.addEventListener('input', () => {
+    if (!draftPhoto) return;
+    draftPhoto.trackScale = Math.max(0.35, Math.min(1.5, parseFloat(inPhotoTrackScale.value) || 1));
+    photoTrackScaleVal.textContent = `${Math.round(draftPhoto.trackScale * 100)}%`;
+    renderPhotoEditorCanvas();
+  });
+
+  photoResetTrackBtn.addEventListener('click', () => {
+    if (!draftPhoto) return;
+    draftPhoto.trackOffsetX = 0;
+    draftPhoto.trackOffsetY = 0;
+    draftPhoto.trackScale = 1;
+    syncModalControlsFromDraft();
+    renderPhotoEditorCanvas();
+  });
+
+  photoEditorCanvas.addEventListener('pointerdown', (e) => {
+    if (!draftPhoto) return;
+    photoEditorCanvas.setPointerCapture(e.pointerId);
+    editorPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    isEditorDragging = true;
+    if (editorPointers.size === 2) {
+      const pts = [...editorPointers.values()];
+      lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    } else {
+      lastPinchDist = null;
+    }
+    renderPhotoEditorCanvas();
+  });
+
+  photoEditorCanvas.addEventListener('pointermove', (e) => {
+    if (!draftPhoto || !editorPointers.has(e.pointerId)) return;
+    const prev = editorPointers.get(e.pointerId);
+    const rect = photoEditorCanvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const scaleX = photoEditorCanvas.width / rect.width;
+    const scaleY = photoEditorCanvas.height / rect.height;
+
+    if (editorPointers.size === 1) {
+      const dx = (e.clientX - prev.x) * scaleX;
+      const dy = (e.clientY - prev.y) * scaleY;
+      if (editorTab === 'track') {
+        draftPhoto.trackOffsetX = (draftPhoto.trackOffsetX || 0) + dx / Math.max(1, editorMaskRect.w);
+        draftPhoto.trackOffsetY = (draftPhoto.trackOffsetY || 0) + dy / Math.max(1, editorMaskRect.h);
+      } else {
+        draftPhoto.panX += dx / Math.max(1, editorMaskRect.w);
+        draftPhoto.panY += dy / Math.max(1, editorMaskRect.h);
+      }
+      editorPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      renderPhotoEditorCanvas();
+    } else if (editorPointers.size === 2) {
+      editorPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const pts = [...editorPointers.values()];
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      if (lastPinchDist && lastPinchDist > 5) {
+        const factor = dist / lastPinchDist;
+        if (editorTab === 'track') {
+          draftPhoto.trackScale = Math.max(0.35, Math.min(1.5, (draftPhoto.trackScale || 1) * factor));
+        } else {
+          draftPhoto.zoom = Math.max(1, Math.min(3.5, draftPhoto.zoom * factor));
+        }
+        syncModalControlsFromDraft();
+      }
+      lastPinchDist = dist;
+      renderPhotoEditorCanvas();
+    }
+  });
+
+  function onEditorPointerUp(e) {
+    if (!editorPointers.has(e.pointerId)) return;
+    editorPointers.delete(e.pointerId);
+    if (editorPointers.size < 2) lastPinchDist = null;
+    if (editorPointers.size === 0) {
+      isEditorDragging = false;
+      renderPhotoEditorCanvas();
+    }
+  }
+
+  photoEditorCanvas.addEventListener('pointerup', onEditorPointerUp);
+  photoEditorCanvas.addEventListener('pointercancel', onEditorPointerUp);
+
+  photoEditorCanvas.addEventListener('wheel', (e) => {
+    if (!draftPhoto) return;
+    e.preventDefault();
+    const step = e.deltaY > 0 ? -0.08 : 0.08;
+    if (editorTab === 'track') {
+      draftPhoto.trackScale = Math.max(0.35, Math.min(1.5, (draftPhoto.trackScale || 1) + step));
+    } else {
+      draftPhoto.zoom = Math.max(1, Math.min(3.5, draftPhoto.zoom + step));
+    }
+    syncModalControlsFromDraft();
+    renderPhotoEditorCanvas();
+  }, { passive: false });
 
   /* PANEL FAQ (DRAWER) */
   function openFaqDrawer() {
@@ -434,7 +1172,7 @@
 
     inMultiDay.disabled = !canMulti;
     if (wasDisabled && canMulti) {
-      inMultiDay.checked = true;
+      inMultiDay.checked = savedMultiDayPref !== null ? savedMultiDayPref : true;
     } else if (!canMulti && inMultiDay.checked) {
       inMultiDay.checked = false;
     }
@@ -463,6 +1201,7 @@
   function updateResetBtnState() {
     const hasAnyData = getActiveSlots().length > 0 || appState.pois.length > 0;
     resetBtn.disabled = isRecording || !hasAnyData;
+    resetPoisBtn.disabled = isRecording || appState.pois.length === 0;
   }
 
   function setAspectTilesDisabled(flag) {
@@ -471,6 +1210,7 @@
 
   function setMapPillsDisabled(flag) {
     mapPills.querySelectorAll('.map-pill').forEach((btn) => { btn.disabled = flag; });
+    updatePhotoToolbarUI();
   }
 
   function updatePauseBtnUI() {
@@ -495,13 +1235,37 @@
   }
 
   function selectMapStyle(key) {
-    if (isRecording || !MAP_PROVIDERS[key] || key === appState.currentMapStyle) return;
+    if (isRecording) return;
+    if (key === 'custom_photo') {
+      if (!appState.customPhoto.img) {
+        photoFileInput.value = '';
+        photoFileInput.click();
+        return;
+      }
+      if (appState.currentMapStyle === 'custom_photo') {
+        syncMapPillsActiveUI();
+        Renderer.invalidateMapCache();
+        Renderer.syncVectorMapVisibility(appState);
+        return;
+      }
+      appState.currentMapStyle = 'custom_photo';
+      syncMapPillsActiveUI();
+      osmBlockedNotified = false;
+      Renderer.invalidateMapCache();
+      if (getActiveSlots().length) {
+        Renderer.computeOverviewCamera(appState);
+        Renderer.preloadTiles(appState);
+        updateStatusLine();
+      } else {
+        Renderer.syncVectorMapVisibility(appState);
+      }
+      return;
+    }
+
+    if (!MAP_PROVIDERS[key] || key === appState.currentMapStyle) return;
     appState.currentMapStyle = key;
-    mapPills.querySelectorAll('.map-pill').forEach((btn) => {
-      const isActive = btn.dataset.mapKey === appState.currentMapStyle;
-      btn.classList.toggle('active', isActive);
-      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
-    });
+    savePrefs({ mapStyle: key });
+    syncMapPillsActiveUI();
     osmBlockedNotified = false;
     Renderer.invalidateMapCache();
     if (getActiveSlots().length) {
@@ -515,7 +1279,7 @@
 
   function populateMapStylesUI() {
     const keys = Object.keys(MAP_PROVIDERS);
-    if (!MAP_PROVIDERS[appState.currentMapStyle]) {
+    if (appState.currentMapStyle !== 'custom_photo' && !MAP_PROVIDERS[appState.currentMapStyle]) {
       appState.currentMapStyle = keys[0];
     }
     mapPills.innerHTML = '';
@@ -544,6 +1308,27 @@
       btn.addEventListener('click', () => selectMapStyle(key));
       mapPills.appendChild(btn);
     }
+
+    const photoBtn = document.createElement('button');
+    photoBtn.type = 'button';
+    photoBtn.className = 'map-pill photo-pill' + (appState.currentMapStyle === 'custom_photo' ? ' active' : '');
+    photoBtn.dataset.mapKey = 'custom_photo';
+    photoBtn.disabled = isRecording;
+    photoBtn.setAttribute('aria-pressed', appState.currentMapStyle === 'custom_photo' ? 'true' : 'false');
+
+    const pDot = document.createElement('span');
+    pDot.className = 'map-pill-dot';
+    pDot.style.background = 'linear-gradient(135deg, #38bdf8, #f97316)';
+
+    const pTxt = document.createElement('span');
+    pTxt.textContent = tr().pillCustomPhoto;
+
+    photoBtn.appendChild(pDot);
+    photoBtn.appendChild(pTxt);
+    photoBtn.addEventListener('click', () => selectMapStyle('custom_photo'));
+    mapPills.appendChild(photoBtn);
+
+    updatePhotoToolbarUI();
   }
 
   function applyLanguage(lang, saveChoice = false) {
@@ -555,6 +1340,8 @@
     paceToggleWrap.title = t.tipUseGpxPace;
     hMaxToggleWrap.title = t.tipHMax;
     resetBtn.title = t.tipReset;
+    resetPoisBtn.title = t.tipResetPois;
+    inTimeline.setAttribute('aria-label', t.ariaTimeline);
 
     document.querySelectorAll('.lang-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.lang === currentLang);
@@ -584,10 +1371,15 @@
       }
     }
 
+    if (!photoEditorBackdrop.hidden) {
+      photoModalHint.textContent = editorTab === 'track' ? t.photoModalHintTrack : t.photoModalHint;
+    }
+
     populateMapStylesUI();
     updatePauseBtnUI();
     updateMultiDayAndTimeSyncUI();
     updateResetBtnState();
+    updateExportResultUI();
     renderSlotsUI();
     renderPoisUI();
     setSampleButtonsLoading(isLoadingSample);
@@ -796,6 +1588,7 @@
   function renderSlotsUI() {
     const t = tr();
     const activeCount = getActiveSlots().length;
+    if (tracksDragHint) tracksDragHint.hidden = activeCount < 2;
     slotsGrid.innerHTML = '';
 
     if (activeCount === 0) {
@@ -1166,17 +1959,19 @@
       nextPoiId = 1;
       setPickMode(null);
       appState.isPaused = false;
+      pausedElapsed = 0;
+      lastElapsed = 0;
       summaryNameEditedByUser = false;
       inSummaryName.value = '';
       appState.ui.summaryName = '';
       updateMultiDayAndTimeSyncUI();
       updateResetBtnState();
       updatePauseBtnUI();
+      updateTimelineUI(0, getDurationMs());
       dropZone.classList.add('empty-stage');
       dropOverlay.classList.remove('hidden');
       if (sampleBtnOverlay) sampleBtnOverlay.hidden = false;
-      pauseBtn.disabled = true;
-      recordBtn.disabled = true;
+      updatePlaybackButtonsDisabled();
       renderSlotsUI();
       renderPoisUI();
       updateStatusLine();
@@ -1195,8 +1990,7 @@
     dropZone.classList.remove('empty-stage');
     dropOverlay.classList.add('hidden');
     if (sampleBtnOverlay) sampleBtnOverlay.hidden = true;
-    pauseBtn.disabled = false;
-    recordBtn.disabled = false;
+    updatePlaybackButtonsDisabled();
 
     recomputeGlobalTimeline();
     renderSlotsUI();
@@ -1206,6 +2000,7 @@
 
   function resetAllData() {
     if (isRecording) return;
+    clearLastExport();
     osmBlockedNotified = false;
     appState.pois = [];
     nextPoiId = 1;
@@ -1219,7 +2014,23 @@
     onTracksChanged();
   }
 
+  function resetPoisData() {
+    if (isRecording) return;
+    appState.pois = [];
+    nextPoiId = 1;
+    if (mapPickMode !== null) setPickMode(null);
+
+    poisCard.classList.remove('collapsed');
+    collapsePoisBtn.setAttribute('aria-expanded', 'true');
+
+    renderPoisUI();
+    updateStatusLine();
+    updateResetBtnState();
+    Renderer.invalidateMapCache();
+  }
+
   resetBtn.addEventListener('click', resetAllData);
+  resetPoisBtn.addEventListener('click', resetPoisData);
 
   async function loadFilesIntoSlots(fileList, specificSlotIdx = null) {
     const rawFiles = [...fileList].filter(Boolean);
@@ -1314,8 +2125,8 @@
       } else {
         const rawDt = Math.max(0, ts - recLastFrameTs);
         recLastFrameTs = ts;
-        // Ograniczenie kroku dt do 50 ms chroni przed przeskokiem trasy przy ewentualnej przycince enkodera
-        recElapsed += Math.min(50, rawDt);
+        // Ograniczenie kroku dt do 34 ms chroni przed przeskokiem trasy przy ewentualnej przycince enkodera
+        recElapsed += Math.min(34, rawDt);
       }
       elapsed = Math.min(dur, recElapsed);
       const pct = Math.min(100, Math.round((elapsed / dur) * 100));
@@ -1337,6 +2148,9 @@
     }
 
     lastElapsed = Math.min(elapsed, dur);
+    if (isRecording || !appState.isPaused) {
+      updateTimelineUI(lastElapsed, dur);
+    }
     Renderer.renderFrame(lastElapsed, appState);
     rafId = requestAnimationFrame(loop);
   }
@@ -1347,18 +2161,27 @@
     pausedElapsed = 0;
     lastElapsed = 0;
     updatePauseBtnUI();
+    updateTimelineUI(0, getDurationMs());
     startTime = null;
     rafId = requestAnimationFrame(loop);
   }
 
   pauseBtn.addEventListener('click', () => {
     if (!getActiveSlots().length || isRecording) return;
+    const dur = getDurationMs();
     if (!appState.isPaused) {
       appState.isPaused = true;
       pausedElapsed = lastElapsed;
+      updateTimelineUI(pausedElapsed, dur);
     } else {
       appState.isPaused = false;
-      startTime = performance.now() - pausedElapsed;
+      if (pausedElapsed >= dur - 20) {
+        pausedElapsed = 0;
+        lastElapsed = 0;
+        startTime = performance.now();
+      } else {
+        startTime = performance.now() - pausedElapsed;
+      }
     }
     updatePauseBtnUI();
   });
@@ -1395,7 +2218,8 @@
 
   window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      if (!helpPopover.hidden) closeHelpPopover();
+      if (!photoEditorBackdrop.hidden) closePhotoEditorModal();
+      else if (!helpPopover.hidden) closeHelpPopover();
       else if (faqDrawer.classList.contains('open')) closeFaqDrawer();
       else if (mapPickMode !== null) setPickMode(null);
     }
@@ -1405,22 +2229,23 @@
     syncUiFlagsToState();
     const pct = Math.round(appState.ui.poiScale * 100);
     poiScaleVal.textContent = `${pct}%`;
+    savePrefs();
   });
 
-  inShowHMax.addEventListener('change', syncUiFlagsToState);
-  inShowPoi.addEventListener('change', syncUiFlagsToState);
-  inShowPoiLabels.addEventListener('change', syncUiFlagsToState);
-  inShowPoiOnElev.addEventListener('change', syncUiFlagsToState);
+  inShowHMax.addEventListener('change', () => { syncUiFlagsToState(); savePrefs(); });
+  inShowPoi.addEventListener('change', () => { syncUiFlagsToState(); savePrefs(); });
+  inShowPoiLabels.addEventListener('change', () => { syncUiFlagsToState(); savePrefs(); });
+  inShowPoiOnElev.addEventListener('change', () => { syncUiFlagsToState(); savePrefs(); });
 
-  inShowSummary.addEventListener('change', syncUiFlagsToState);
+  inShowSummary.addEventListener('change', () => { syncUiFlagsToState(); savePrefs(); });
   inSummaryName.addEventListener('input', () => {
     summaryNameEditedByUser = true;
     syncUiFlagsToState();
   });
-  inSummaryDist.addEventListener('change', syncUiFlagsToState);
-  inSummaryGain.addEventListener('change', syncUiFlagsToState);
-  inSummaryAvgSpeed.addEventListener('change', syncUiFlagsToState);
-  inSummaryTime.addEventListener('change', syncUiFlagsToState);
+  inSummaryDist.addEventListener('change', () => { syncUiFlagsToState(); savePrefs(); });
+  inSummaryGain.addEventListener('change', () => { syncUiFlagsToState(); savePrefs(); });
+  inSummaryAvgSpeed.addEventListener('change', () => { syncUiFlagsToState(); savePrefs(); });
+  inSummaryTime.addEventListener('change', () => { syncUiFlagsToState(); savePrefs(); });
 
   fileInput.addEventListener('change', (e) => {
     if (e.target.files.length) loadFilesIntoSlots(e.target.files, null);
@@ -1448,6 +2273,8 @@
       updateMultiDayAndTimeSyncUI();
       return;
     }
+    savedMultiDayPref = inMultiDay.checked;
+    savePrefs();
     updateMultiDayAndTimeSyncUI();
     if (active.length) {
       recomputeGlobalTimeline();
@@ -1457,12 +2284,14 @@
 
   inUseGpxPace.addEventListener('change', () => {
     syncUiFlagsToState();
+    savePrefs();
     if (getActiveSlots().length && !appState.isPaused) {
       startAnimation();
     }
   });
 
   inTimeSync.addEventListener('change', () => {
+    savePrefs();
     if (getActiveSlots().length) {
       recomputeGlobalTimeline();
       startAnimation();
@@ -1471,10 +2300,12 @@
 
   inShowElev.addEventListener('change', () => {
     syncUiFlagsToState();
+    savePrefs();
     if (getActiveSlots().length) {
       Renderer.computeOverviewCamera(appState);
       Renderer.preloadTiles(appState);
       if (!appState.isPaused) startAnimation();
+      else Renderer.renderFrame(lastElapsed, appState);
     } else {
       Renderer.syncVectorMapVisibility(appState);
     }
@@ -1482,10 +2313,12 @@
 
   inShowLegend.addEventListener('change', () => {
     syncUiFlagsToState();
+    savePrefs();
     if (getActiveSlots().length) {
       Renderer.computeOverviewCamera(appState);
       Renderer.preloadTiles(appState);
       if (!appState.isPaused) startAnimation();
+      else Renderer.renderFrame(lastElapsed, appState);
     } else {
       Renderer.syncVectorMapVisibility(appState);
     }
@@ -1494,27 +2327,56 @@
   aspectTiles.forEach((btn) => {
     btn.addEventListener('click', () => {
       if (isRecording) return;
-      applyAspectRatio(btn.dataset.aspect);
+      applyAspectRatio(btn.dataset.aspect, true);
     });
   });
 
-  inDuration.addEventListener('change', () => {
+  inDuration.addEventListener('input', () => {
     const v = parseFloat(inDuration.value);
-    if (isNaN(v) || v < 1) inDuration.value = 1;
-    if (getActiveSlots().length) startAnimation();
+    if (!isNaN(v) && v >= 1 && v <= 300) {
+      savePrefs();
+      if (appState.isPaused || !getActiveSlots().length) {
+        const dur = getDurationMs();
+        pausedElapsed = Math.min(pausedElapsed, dur);
+        lastElapsed = Math.min(lastElapsed, dur);
+        updateTimelineUI(lastElapsed, dur);
+      }
+    }
+  });
+
+  inDuration.addEventListener('change', () => {
+    let v = parseFloat(inDuration.value);
+    if (isNaN(v) || v < 1) v = 1;
+    if (v > 300) v = 300;
+    inDuration.value = String(Math.round(v));
+    savePrefs();
+
+    const dur = getDurationMs();
+    if (getActiveSlots().length) {
+      if (appState.isPaused) {
+        pausedElapsed = Math.min(pausedElapsed, dur);
+        lastElapsed = pausedElapsed;
+        updateTimelineUI(lastElapsed, dur);
+        Renderer.renderFrame(lastElapsed, appState);
+      } else {
+        startAnimation();
+      }
+    } else {
+      updateTimelineUI(0, dur);
+    }
   });
 
   recordBtn.addEventListener('click', async () => {
     if (!getActiveSlots().length || isRecording) return;
     setPickMode(null);
+    clearLastExport();
 
     appState.isPaused = false;
     updatePauseBtnUI();
 
     const t = tr();
     isRecording = true;
-    recordBtn.disabled = true;
-    pauseBtn.disabled = true;
+    updatePlaybackButtonsDisabled();
     setAspectTilesDisabled(true);
     setMapPillsDisabled(true);
     setSampleButtonsLoading(isLoadingSample);
@@ -1527,7 +2389,10 @@
       new Promise((res) => setTimeout(res, 8000))
     ]);
 
-    if (rafId) cancelAnimationFrame(rafId);
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
 
     // Rozgrzanie warstw rysowania (ślad, wykres, znak wodny, fonty, plakietka) przed włączeniem nagrywania
     const dur = getDurationMs();
@@ -1536,8 +2401,14 @@
 
     pausedElapsed = 0;
     lastElapsed = 0;
+    updateTimelineUI(0, dur);
     Renderer.renderFrame(0, appState);
     await new Promise((r) => requestAnimationFrame(r));
+    if (MAP_PROVIDERS[appState.currentMapStyle]?.isVector) {
+      await new Promise((r) => setTimeout(r, 80));
+      Renderer.renderFrame(0, appState);
+      await new Promise((r) => requestAnimationFrame(r));
+    }
 
     const mimeCandidates = [
       'video/mp4;codecs=avc1',
@@ -1549,7 +2420,42 @@
     const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
     const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
 
+    // Jednorazowe rozgrzanie enkodera wideo dla danego formatu i rozdzielczości,
+    // żeby pierwsze generowanie nie ucinało początkowych sekund animacji
+    const recSig = `${mimeType}|${canvas.width}x${canvas.height}`;
+    if (lastWarmedRecorderSig !== recSig) {
+      try {
+        const warmStream = canvas.captureStream(60);
+        const warmRec = new MediaRecorder(warmStream, mimeType ? { mimeType, videoBitsPerSecond: 7000000 } : {});
+        let warmDone = false;
+        await new Promise((resolve) => {
+          const finishWarm = () => {
+            if (warmDone) return;
+            warmDone = true;
+            try { warmStream.getTracks().forEach((track) => track.stop()); } catch {}
+            resolve();
+          };
+          const maxTimer = setTimeout(finishWarm, 4500);
+          warmRec.onstop = () => { clearTimeout(maxTimer); finishWarm(); };
+          warmRec.onerror = () => { clearTimeout(maxTimer); finishWarm(); };
+          warmRec.start();
+          setTimeout(() => {
+            if (warmRec.state === 'recording') {
+              try { warmRec.stop(); } catch { clearTimeout(maxTimer); finishWarm(); }
+            } else {
+              clearTimeout(maxTimer);
+              finishWarm();
+            }
+          }, 420);
+        });
+        lastWarmedRecorderSig = recSig;
+      } catch {}
+      Renderer.renderFrame(0, appState);
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+
     const stream = canvas.captureStream(60);
+    Renderer.renderFrame(0, appState);
     await new Promise((r) => requestAnimationFrame(r));
 
     const recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 7000000 } : {});
@@ -1559,23 +2465,39 @@
     recLastPct = -1;
     recElapsed = 0;
     recLastFrameTs = null;
-    recWarmupFrames = 2;
+    recWarmupFrames = 12;
 
     recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
     recorder.onstop = () => {
       isRecording = false;
       recRecorder = null;
       recStopScheduled = false;
-      const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `gpx-alive-animation.${ext}`;
-      a.click();
-      URL.revokeObjectURL(url);
+      try { stream.getTracks().forEach((track) => track.stop()); } catch {}
 
-      recordBtn.disabled = false;
-      pauseBtn.disabled = false;
+      const finalMime = mimeType || 'video/webm';
+      const blob = new Blob(chunks, { type: finalMime });
+      const url = URL.createObjectURL(blob);
+      const filename = `gpx-alive-animation.${ext}`;
+      const formatLabel = ext.toUpperCase();
+
+      let shareFile = null;
+      let canShareFile = false;
+      try {
+        if (typeof File === 'function') {
+          shareFile = new File([blob], filename, { type: blob.type || finalMime });
+          if (typeof navigator.share === 'function' && typeof navigator.canShare === 'function') {
+            canShareFile = navigator.canShare({ files: [shareFile] });
+          }
+        }
+      } catch {
+        canShareFile = false;
+      }
+
+      lastExport = { url, blob, file: shareFile, ext, formatLabel, filename, canShareFile };
+      triggerExportDownload(lastExport);
+      updateExportResultUI();
+
+      updatePlaybackButtonsDisabled();
       setAspectTilesDisabled(false);
       setMapPillsDisabled(false);
       setSampleButtonsLoading(isLoadingSample);
@@ -1593,10 +2515,8 @@
   if (window.GPXInfoPanels) {
     window.GPXInfoPanels.init(tr);
   }
+  restoreSavedPrefs();
   syncUiFlagsToState();
-  const isMobilePortrait = window.matchMedia('(max-width: 768px)').matches && window.innerHeight > window.innerWidth;
-  if (isMobilePortrait) {
-    applyAspectRatio('1080x1920');
-  }
+  updateTimelineUI(0, getDurationMs());
   applyLanguage(currentLang, false);
 })();
