@@ -64,10 +64,12 @@
 
   const tracksCard = document.getElementById('tracksCard');
   const collapseTracksBtn = document.getElementById('collapseTracksBtn');
+  const tracksDragHint = document.getElementById('tracksDragHint');
   const settingsCard = document.getElementById('settingsCard');
   const collapseSettingsBtn = document.getElementById('collapseSettingsBtn');
   const poisCard = document.getElementById('poisCard');
   const collapsePoisBtn = document.getElementById('collapsePoisBtn');
+  const resetPoisBtn = document.getElementById('resetPoisBtn');
   const summaryCard = document.getElementById('summaryCard');
   const collapseSummaryBtn = document.getElementById('collapseSummaryBtn');
   const pauseBtn = document.getElementById('pauseBtn');
@@ -998,6 +1000,7 @@
   function updateResetBtnState() {
     const hasAnyData = getActiveSlots().length > 0 || appState.pois.length > 0;
     resetBtn.disabled = isRecording || !hasAnyData;
+    resetPoisBtn.disabled = isRecording || appState.pois.length === 0;
   }
 
   function setAspectTilesDisabled(flag) {
@@ -1135,6 +1138,7 @@
     paceToggleWrap.title = t.tipUseGpxPace;
     hMaxToggleWrap.title = t.tipHMax;
     resetBtn.title = t.tipReset;
+    resetPoisBtn.title = t.tipResetPois;
 
     document.querySelectorAll('.lang-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.lang === currentLang);
@@ -1380,6 +1384,7 @@
   function renderSlotsUI() {
     const t = tr();
     const activeCount = getActiveSlots().length;
+    if (tracksDragHint) tracksDragHint.hidden = activeCount < 2;
     slotsGrid.innerHTML = '';
 
     if (activeCount === 0) {
@@ -1803,7 +1808,23 @@
     onTracksChanged();
   }
 
+  function resetPoisData() {
+    if (isRecording) return;
+    appState.pois = [];
+    nextPoiId = 1;
+    if (mapPickMode !== null) setPickMode(null);
+
+    poisCard.classList.remove('collapsed');
+    collapsePoisBtn.setAttribute('aria-expanded', 'true');
+
+    renderPoisUI();
+    updateStatusLine();
+    updateResetBtnState();
+    Renderer.invalidateMapCache();
+  }
+
   resetBtn.addEventListener('click', resetAllData);
+  resetPoisBtn.addEventListener('click', resetPoisData);
 
   async function loadFilesIntoSlots(fileList, specificSlotIdx = null) {
     const rawFiles = [...fileList].filter(Boolean);
