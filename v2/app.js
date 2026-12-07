@@ -14,6 +14,8 @@
   const { canvas, ctx } = Renderer;
   const I18N = window.GPX_I18N;
 
+  const PREFS_STORAGE_KEY = 'gpx_alive_prefs_v1';
+
   const fileInput = document.getElementById('fileInput');
   const slotFileInput = document.getElementById('slotFileInput');
   const photoFileInput = document.getElementById('photoFileInput');
@@ -73,7 +75,14 @@
   const summaryCard = document.getElementById('summaryCard');
   const collapseSummaryBtn = document.getElementById('collapseSummaryBtn');
   const pauseBtn = document.getElementById('pauseBtn');
+  const inTimeline = document.getElementById('inTimeline');
+  const timelineVal = document.getElementById('timelineVal');
+  const finaleBtn = document.getElementById('finaleBtn');
   const recordBtn = document.getElementById('recordBtn');
+  const exportResult = document.getElementById('exportResult');
+  const exportResultMsg = document.getElementById('exportResultMsg');
+  const downloadAgainBtn = document.getElementById('downloadAgainBtn');
+  const shareVideoBtn = document.getElementById('shareVideoBtn');
   const resetBtn = document.getElementById('resetBtn');
   const statusText = document.getElementById('statusText');
   const tracksSummary = document.getElementById('tracksSummary');
@@ -160,6 +169,7 @@
   let lastSampleIdx = -1;
   let activeHelpBtn = null;
   let summaryNameEditedByUser = false;
+  let savedMultiDayPref = null;
 
   let draftPhoto = null;
   let editorTab = 'photo'; // 'photo' | 'track'
@@ -180,6 +190,7 @@
   let recWarmupFrames = 0;
   let pausedElapsed = 0;
   let lastElapsed = 0;
+  let lastExport = null;
 
   function getActiveSlots() {
     return slots.filter((s) => s.track !== null);
@@ -187,7 +198,7 @@
 
   function getDurationMs() {
     const sec = parseFloat(inDuration.value);
-    return Math.max(1, isNaN(sec) ? 15 : sec) * 1000;
+    return Math.max(1, Math.min(300, isNaN(sec) ? 15 : sec)) * 1000;
   }
 
   function isMultiDayActive() {
@@ -250,6 +261,192 @@
     }
   };
 
+  /* =========================================================
+     ZAPISYWANIE I PRZYWRACANIE USTAWIEŃ (localStorage)
+     ========================================================= */
+  function readSavedPrefs() {
+    try {
+      const raw = localStorage.getItem(PREFS_STORAGE_KEY);
+      if (!raw) return {};
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function savePrefs(partial = null) {
+    try {
+      const current = readSavedPrefs();
+      const next = {
+        ...current,
+        duration: Math.max(1, Math.min(300, Math.round(parseFloat(inDuration.value) || 15))),
+        timeSync: inTimeSync.value === 'relative' ? 'relative' : 'clock',
+        showElev: !!inShowElev.checked,
+        showHMax: !!inShowHMax.checked,
+        useGpxPace: !!inUseGpxPace.checked,
+        showLegend: !!inShowLegend.checked,
+        showPoi: !!inShowPoi.checked,
+        showPoiLabels: !!inShowPoiLabels.checked,
+        showPoiOnElev: !!inShowPoiOnElev.checked,
+        poiScale: parseFloat(inPoiScale.value) || 1,
+        showSummary: !!inShowSummary.checked,
+        summaryDist: !!inSummaryDist.checked,
+        summaryGain: !!inSummaryGain.checked,
+        summaryAvgSpeed: !!inSummaryAvgSpeed.checked,
+        summaryTime: !!inSummaryTime.checked
+      };
+      if (appState.currentMapStyle !== 'custom_photo' && MAP_PROVIDERS[appState.currentMapStyle]) {
+        next.mapStyle = appState.currentMapStyle;
+      }
+      if (savedMultiDayPref !== null) {
+        next.multiDay = savedMultiDayPref;
+      }
+      if (partial) {
+        Object.assign(next, partial);
+      }
+      localStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(next));
+    } catch {}
+  }
+
+  function restoreSavedPrefs() {
+    const p = readSavedPrefs();
+
+    if (typeof p.mapStyle === 'string' && p.mapStyle !== 'custom_photo' && MAP_PROVIDERS[p.mapStyle]) {
+      appState.currentMapStyle = p.mapStyle;
+    }
+
+    if (typeof p.duration === 'number' && Number.isFinite(p.duration)) {
+      inDuration.value = String(Math.max(1, Math.min(300, Math.round(p.duration))));
+    }
+
+    if (p.timeSync === 'clock' || p.timeSync === 'relative') {
+      inTimeSync.value = p.timeSync;
+    }
+
+    if (typeof p.multiDay === 'boolean') {
+      savedMultiDayPref = p.multiDay;
+    }
+
+    if (typeof p.showElev === 'boolean') inShowElev.checked = p.showElev;
+    if (typeof p.showHMax === 'boolean') inShowHMax.checked = p.showHMax;
+    inUseGpxPace.checked = typeof p.useGpxPace === 'boolean' ? p.useGpxPace : false;
+    inShowLegend.checked = typeof p.showLegend === 'boolean' ? p.showLegend : false;
+
+    if (typeof p.showPoi === 'boolean') inShowPoi.checked = p.showPoi;
+    if (typeof p.showPoiLabels === 'boolean') inShowPoiLabels.checked = p.showPoiLabels;
+    if (typeof p.showPoiOnElev === 'boolean') inShowPoiOnElev.checked = p.showPoiOnElev;
+    if (typeof p.poiScale === 'number' && Number.isFinite(p.poiScale)) {
+      const clamped = Math.max(0.4, Math.min(2.5, p.poiScale));
+      inPoiScale.value = String(clamped);
+      poiScaleVal.textContent = `${Math.round(clamped * 100)}%`;
+    }
+
+    if (typeof p.showSummary === 'boolean') inShowSummary.checked = p.showSummary;
+    if (typeof p.summaryDist === 'boolean') inSummaryDist.checked = p.summaryDist;
+    if (typeof p.summaryGain === 'boolean') inSummaryGain.checked = p.summaryGain;
+    if (typeof p.summaryAvgSpeed === 'boolean') inSummaryAvgSpeed.checked = p.summaryAvgSpeed;
+    if (typeof p.summaryTime === 'boolean') inSummaryTime.checked = p.summaryTime;
+
+    const hasSavedAspect = typeof p.aspect === 'string' && aspectTiles.some((b) => b.dataset.aspect === p.aspect);
+    if (hasSavedAspect) {
+      applyAspectRatio(p.aspect, false);
+    } else {
+      const isMobilePortrait = window.matchMedia('(max-width: 768px)').matches && window.innerHeight > window.innerWidth;
+      if (isMobilePortrait) {
+        applyAspectRatio('1080x1920', false);
+      }
+    }
+  }
+
+  /* =========================================================
+     SUWAK CZASU ANIMACJI + FINAŁ + EKSPORT WIDEO
+     ========================================================= */
+  function updateTimelineUI(elapsedMs, durMs = getDurationMs()) {
+    const durSec = Math.max(1, durMs / 1000);
+    const curSec = Math.max(0, Math.min(durSec, elapsedMs / 1000));
+    inTimeline.max = durSec.toFixed(2);
+    inTimeline.value = curSec.toFixed(2);
+    timelineVal.textContent = `${curSec.toFixed(1)} / ${durSec.toFixed(1)} s`;
+  }
+
+  function updatePlaybackButtonsDisabled() {
+    const hasTracks = getActiveSlots().length > 0;
+    const locked = isRecording || !hasTracks;
+    pauseBtn.disabled = locked;
+    inTimeline.disabled = locked;
+    finaleBtn.disabled = locked;
+    recordBtn.disabled = locked;
+  }
+
+  function clearLastExport() {
+    if (lastExport && lastExport.url) {
+      try { URL.revokeObjectURL(lastExport.url); } catch {}
+    }
+    lastExport = null;
+    exportResult.hidden = true;
+    exportResultMsg.textContent = '';
+    shareVideoBtn.hidden = true;
+  }
+
+  function updateExportResultUI() {
+    if (!lastExport) {
+      exportResult.hidden = true;
+      return;
+    }
+    exportResultMsg.textContent = tr().exportSuccessMsg(lastExport.formatLabel);
+    exportResult.hidden = false;
+    shareVideoBtn.hidden = !lastExport.canShareFile;
+  }
+
+  function triggerExportDownload(exp) {
+    if (!exp || !exp.url) return;
+    const a = document.createElement('a');
+    a.href = exp.url;
+    a.download = exp.filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  downloadAgainBtn.addEventListener('click', () => {
+    triggerExportDownload(lastExport);
+  });
+
+  shareVideoBtn.addEventListener('click', async () => {
+    if (!lastExport || !lastExport.canShareFile || !lastExport.file) return;
+    try {
+      await navigator.share({
+        files: [lastExport.file],
+        title: 'GPX Alive'
+      });
+    } catch {}
+  });
+
+  inTimeline.addEventListener('input', () => {
+    if (!getActiveSlots().length || isRecording) return;
+    const dur = getDurationMs();
+    const sec = parseFloat(inTimeline.value) || 0;
+    const ms = Math.max(0, Math.min(dur, Math.round(sec * 1000)));
+    appState.isPaused = true;
+    pausedElapsed = ms;
+    lastElapsed = ms;
+    updatePauseBtnUI();
+    updateTimelineUI(ms, dur);
+    Renderer.renderFrame(ms, appState);
+  });
+
+  finaleBtn.addEventListener('click', () => {
+    if (!getActiveSlots().length || isRecording) return;
+    const dur = getDurationMs();
+    appState.isPaused = true;
+    pausedElapsed = dur;
+    lastElapsed = dur;
+    updatePauseBtnUI();
+    updateTimelineUI(dur, dur);
+    Renderer.renderFrame(dur, appState);
+  });
+
   function syncUiFlagsToState() {
     appState.ui.useGpxPace = inUseGpxPace.checked;
     appState.ui.showElev = inShowElev.checked;
@@ -276,7 +473,7 @@
     inSummaryTime.disabled = !sumOn;
   }
 
-  function applyAspectRatio(val) {
+  function applyAspectRatio(val, savePref = true) {
     const targetBtn = aspectTiles.find((b) => b.dataset.aspect === val);
     if (!targetBtn) return;
     aspectTiles.forEach((b) => b.classList.toggle('active', b === targetBtn));
@@ -284,10 +481,12 @@
     canvas.width = w;
     canvas.height = h;
     Renderer.invalidateMapCache();
+    if (savePref) savePrefs({ aspect: val });
     if (getActiveSlots().length) {
       Renderer.computeOverviewCamera(appState);
       Renderer.preloadTiles(appState);
       if (!appState.isPaused) startAnimation();
+      else Renderer.renderFrame(lastElapsed, appState);
     } else {
       Renderer.syncVectorMapVisibility(appState);
     }
@@ -365,7 +564,8 @@
     appState.customPhoto.trackScale = 1;
     appState.customPhoto.id++;
 
-    const fallbackKey = Object.keys(MAP_PROVIDERS)[0] || 'osm';
+    const saved = readSavedPrefs().mapStyle;
+    const fallbackKey = (saved && MAP_PROVIDERS[saved]) ? saved : (Object.keys(MAP_PROVIDERS)[0] || 'osm');
     if (appState.currentMapStyle === 'custom_photo') {
       selectMapStyle(fallbackKey);
     } else {
@@ -596,6 +796,7 @@
     closePhotoEditorModal();
     if (getActiveSlots().length) {
       if (!appState.isPaused) startAnimation();
+      else Renderer.renderFrame(lastElapsed, appState);
     }
   }
 
@@ -971,7 +1172,7 @@
 
     inMultiDay.disabled = !canMulti;
     if (wasDisabled && canMulti) {
-      inMultiDay.checked = true;
+      inMultiDay.checked = savedMultiDayPref !== null ? savedMultiDayPref : true;
     } else if (!canMulti && inMultiDay.checked) {
       inMultiDay.checked = false;
     }
@@ -1063,6 +1264,7 @@
 
     if (!MAP_PROVIDERS[key] || key === appState.currentMapStyle) return;
     appState.currentMapStyle = key;
+    savePrefs({ mapStyle: key });
     syncMapPillsActiveUI();
     osmBlockedNotified = false;
     Renderer.invalidateMapCache();
@@ -1139,6 +1341,7 @@
     hMaxToggleWrap.title = t.tipHMax;
     resetBtn.title = t.tipReset;
     resetPoisBtn.title = t.tipResetPois;
+    inTimeline.setAttribute('aria-label', t.ariaTimeline);
 
     document.querySelectorAll('.lang-btn').forEach((b) => {
       b.classList.toggle('active', b.dataset.lang === currentLang);
@@ -1176,6 +1379,7 @@
     updatePauseBtnUI();
     updateMultiDayAndTimeSyncUI();
     updateResetBtnState();
+    updateExportResultUI();
     renderSlotsUI();
     renderPoisUI();
     setSampleButtonsLoading(isLoadingSample);
@@ -1755,17 +1959,19 @@
       nextPoiId = 1;
       setPickMode(null);
       appState.isPaused = false;
+      pausedElapsed = 0;
+      lastElapsed = 0;
       summaryNameEditedByUser = false;
       inSummaryName.value = '';
       appState.ui.summaryName = '';
       updateMultiDayAndTimeSyncUI();
       updateResetBtnState();
       updatePauseBtnUI();
+      updateTimelineUI(0, getDurationMs());
       dropZone.classList.add('empty-stage');
       dropOverlay.classList.remove('hidden');
       if (sampleBtnOverlay) sampleBtnOverlay.hidden = false;
-      pauseBtn.disabled = true;
-      recordBtn.disabled = true;
+      updatePlaybackButtonsDisabled();
       renderSlotsUI();
       renderPoisUI();
       updateStatusLine();
@@ -1784,8 +1990,7 @@
     dropZone.classList.remove('empty-stage');
     dropOverlay.classList.add('hidden');
     if (sampleBtnOverlay) sampleBtnOverlay.hidden = true;
-    pauseBtn.disabled = false;
-    recordBtn.disabled = false;
+    updatePlaybackButtonsDisabled();
 
     recomputeGlobalTimeline();
     renderSlotsUI();
@@ -1795,6 +2000,7 @@
 
   function resetAllData() {
     if (isRecording) return;
+    clearLastExport();
     osmBlockedNotified = false;
     appState.pois = [];
     nextPoiId = 1;
@@ -1942,6 +2148,9 @@
     }
 
     lastElapsed = Math.min(elapsed, dur);
+    if (isRecording || !appState.isPaused) {
+      updateTimelineUI(lastElapsed, dur);
+    }
     Renderer.renderFrame(lastElapsed, appState);
     rafId = requestAnimationFrame(loop);
   }
@@ -1952,18 +2161,27 @@
     pausedElapsed = 0;
     lastElapsed = 0;
     updatePauseBtnUI();
+    updateTimelineUI(0, getDurationMs());
     startTime = null;
     rafId = requestAnimationFrame(loop);
   }
 
   pauseBtn.addEventListener('click', () => {
     if (!getActiveSlots().length || isRecording) return;
+    const dur = getDurationMs();
     if (!appState.isPaused) {
       appState.isPaused = true;
       pausedElapsed = lastElapsed;
+      updateTimelineUI(pausedElapsed, dur);
     } else {
       appState.isPaused = false;
-      startTime = performance.now() - pausedElapsed;
+      if (pausedElapsed >= dur - 20) {
+        pausedElapsed = 0;
+        lastElapsed = 0;
+        startTime = performance.now();
+      } else {
+        startTime = performance.now() - pausedElapsed;
+      }
     }
     updatePauseBtnUI();
   });
@@ -2011,22 +2229,23 @@
     syncUiFlagsToState();
     const pct = Math.round(appState.ui.poiScale * 100);
     poiScaleVal.textContent = `${pct}%`;
+    savePrefs();
   });
 
-  inShowHMax.addEventListener('change', syncUiFlagsToState);
-  inShowPoi.addEventListener('change', syncUiFlagsToState);
-  inShowPoiLabels.addEventListener('change', syncUiFlagsToState);
-  inShowPoiOnElev.addEventListener('change', syncUiFlagsToState);
+  inShowHMax.addEventListener('change', () => { syncUiFlagsToState(); savePrefs(); });
+  inShowPoi.addEventListener('change', () => { syncUiFlagsToState(); savePrefs(); });
+  inShowPoiLabels.addEventListener('change', () => { syncUiFlagsToState(); savePrefs(); });
+  inShowPoiOnElev.addEventListener('change', () => { syncUiFlagsToState(); savePrefs(); });
 
-  inShowSummary.addEventListener('change', syncUiFlagsToState);
+  inShowSummary.addEventListener('change', () => { syncUiFlagsToState(); savePrefs(); });
   inSummaryName.addEventListener('input', () => {
     summaryNameEditedByUser = true;
     syncUiFlagsToState();
   });
-  inSummaryDist.addEventListener('change', syncUiFlagsToState);
-  inSummaryGain.addEventListener('change', syncUiFlagsToState);
-  inSummaryAvgSpeed.addEventListener('change', syncUiFlagsToState);
-  inSummaryTime.addEventListener('change', syncUiFlagsToState);
+  inSummaryDist.addEventListener('change', () => { syncUiFlagsToState(); savePrefs(); });
+  inSummaryGain.addEventListener('change', () => { syncUiFlagsToState(); savePrefs(); });
+  inSummaryAvgSpeed.addEventListener('change', () => { syncUiFlagsToState(); savePrefs(); });
+  inSummaryTime.addEventListener('change', () => { syncUiFlagsToState(); savePrefs(); });
 
   fileInput.addEventListener('change', (e) => {
     if (e.target.files.length) loadFilesIntoSlots(e.target.files, null);
@@ -2034,220 +2253,4 @@
   });
 
   slotFileInput.addEventListener('change', (e) => {
-    if (e.target.files.length) loadFilesIntoSlots(e.target.files, pendingSlotIndex);
-    slotFileInput.value = '';
-  });
-
-  dropOverlay.addEventListener('click', () => fileInput.click());
-  dropZone.addEventListener('dragover', (e) => e.preventDefault());
-  dropZone.addEventListener('drop', (e) => {
-    e.preventDefault();
-    if (e.dataTransfer.files && e.dataTransfer.files.length) {
-      loadFilesIntoSlots(e.dataTransfer.files, null);
-    }
-  });
-
-  inMultiDay.addEventListener('change', () => {
-    const active = getActiveSlots();
-    if (inMultiDay.checked && active.length < 2) {
-      inMultiDay.checked = false;
-      updateMultiDayAndTimeSyncUI();
-      return;
-    }
-    updateMultiDayAndTimeSyncUI();
-    if (active.length) {
-      recomputeGlobalTimeline();
-      startAnimation();
-    }
-  });
-
-  inUseGpxPace.addEventListener('change', () => {
-    syncUiFlagsToState();
-    if (getActiveSlots().length && !appState.isPaused) {
-      startAnimation();
-    }
-  });
-
-  inTimeSync.addEventListener('change', () => {
-    if (getActiveSlots().length) {
-      recomputeGlobalTimeline();
-      startAnimation();
-    }
-  });
-
-  inShowElev.addEventListener('change', () => {
-    syncUiFlagsToState();
-    if (getActiveSlots().length) {
-      Renderer.computeOverviewCamera(appState);
-      Renderer.preloadTiles(appState);
-      if (!appState.isPaused) startAnimation();
-    } else {
-      Renderer.syncVectorMapVisibility(appState);
-    }
-  });
-
-  inShowLegend.addEventListener('change', () => {
-    syncUiFlagsToState();
-    if (getActiveSlots().length) {
-      Renderer.computeOverviewCamera(appState);
-      Renderer.preloadTiles(appState);
-      if (!appState.isPaused) startAnimation();
-    } else {
-      Renderer.syncVectorMapVisibility(appState);
-    }
-  });
-
-  aspectTiles.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (isRecording) return;
-      applyAspectRatio(btn.dataset.aspect);
-    });
-  });
-
-  inDuration.addEventListener('change', () => {
-    const v = parseFloat(inDuration.value);
-    if (isNaN(v) || v < 1) inDuration.value = 1;
-    if (getActiveSlots().length) startAnimation();
-  });
-
-  recordBtn.addEventListener('click', async () => {
-    if (!getActiveSlots().length || isRecording) return;
-    setPickMode(null);
-
-    appState.isPaused = false;
-    updatePauseBtnUI();
-
-    const t = tr();
-    isRecording = true;
-    recordBtn.disabled = true;
-    pauseBtn.disabled = true;
-    setAspectTilesDisabled(true);
-    setMapPillsDisabled(true);
-    setSampleButtonsLoading(isLoadingSample);
-    updateResetBtnState();
-    recordBtn.textContent = t.recFetch;
-    statusText.textContent = t.recPrep;
-
-    await Promise.race([
-      Renderer.preloadTiles(appState),
-      new Promise((res) => setTimeout(res, 8000))
-    ]);
-
-    if (rafId) {
-      cancelAnimationFrame(rafId);
-      rafId = null;
-    }
-
-    // Rozgrzanie warstw rysowania (ślad, wykres, znak wodny, fonty, plakietka) przed włączeniem nagrywania
-    const dur = getDurationMs();
-    Renderer.renderFrame(Math.round(dur * 0.96), appState);
-    await new Promise((r) => requestAnimationFrame(r));
-
-    pausedElapsed = 0;
-    lastElapsed = 0;
-    Renderer.renderFrame(0, appState);
-    await new Promise((r) => requestAnimationFrame(r));
-    if (MAP_PROVIDERS[appState.currentMapStyle]?.isVector) {
-      await new Promise((r) => setTimeout(r, 80));
-      Renderer.renderFrame(0, appState);
-      await new Promise((r) => requestAnimationFrame(r));
-    }
-
-    const mimeCandidates = [
-      'video/mp4;codecs=avc1',
-      'video/mp4',
-      'video/webm;codecs=vp9',
-      'video/webm;codecs=vp8',
-      'video/webm'
-    ];
-    const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
-    const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
-
-    // Jednorazowe rozgrzanie enkodera wideo dla danego formatu i rozdzielczości,
-    // żeby pierwsze generowanie nie ucinało początkowych sekund animacji
-    const recSig = `${mimeType}|${canvas.width}x${canvas.height}`;
-    if (lastWarmedRecorderSig !== recSig) {
-      try {
-        const warmStream = canvas.captureStream(60);
-        const warmRec = new MediaRecorder(warmStream, mimeType ? { mimeType, videoBitsPerSecond: 7000000 } : {});
-        let warmDone = false;
-        await new Promise((resolve) => {
-          const finishWarm = () => {
-            if (warmDone) return;
-            warmDone = true;
-            try { warmStream.getTracks().forEach((track) => track.stop()); } catch {}
-            resolve();
-          };
-          const maxTimer = setTimeout(finishWarm, 4500);
-          warmRec.onstop = () => { clearTimeout(maxTimer); finishWarm(); };
-          warmRec.onerror = () => { clearTimeout(maxTimer); finishWarm(); };
-          warmRec.start();
-          setTimeout(() => {
-            if (warmRec.state === 'recording') {
-              try { warmRec.stop(); } catch { clearTimeout(maxTimer); finishWarm(); }
-            } else {
-              clearTimeout(maxTimer);
-              finishWarm();
-            }
-          }, 420);
-        });
-        lastWarmedRecorderSig = recSig;
-      } catch {}
-      Renderer.renderFrame(0, appState);
-      await new Promise((r) => requestAnimationFrame(r));
-    }
-
-    const stream = canvas.captureStream(60);
-    Renderer.renderFrame(0, appState);
-    await new Promise((r) => requestAnimationFrame(r));
-
-    const recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 7000000 } : {});
-    const chunks = [];
-    recRecorder = recorder;
-    recStopScheduled = false;
-    recLastPct = -1;
-    recElapsed = 0;
-    recLastFrameTs = null;
-    recWarmupFrames = 12;
-
-    recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
-    recorder.onstop = () => {
-      isRecording = false;
-      recRecorder = null;
-      recStopScheduled = false;
-      try { stream.getTracks().forEach((track) => track.stop()); } catch {}
-
-      const blob = new Blob(chunks, { type: mimeType || 'video/webm' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `gpx-alive-animation.${ext}`;
-      a.click();
-      URL.revokeObjectURL(url);
-
-      recordBtn.disabled = false;
-      pauseBtn.disabled = false;
-      setAspectTilesDisabled(false);
-      setMapPillsDisabled(false);
-      setSampleButtonsLoading(isLoadingSample);
-      updateResetBtnState();
-      recordBtn.textContent = tr().btnGenerate;
-      updateStatusLine();
-      startAnimation();
-    };
-
-    recorder.start();
-    startTime = null;
-    rafId = requestAnimationFrame(loop);
-  });
-
-  if (window.GPXInfoPanels) {
-    window.GPXInfoPanels.init(tr);
-  }
-  syncUiFlagsToState();
-  const isMobilePortrait = window.matchMedia('(max-width: 768px)').matches && window.innerHeight > window.innerWidth;
-  if (isMobilePortrait) {
-    applyAspectRatio('1080x1920');
-  }
-  applyLanguage(currentLang, false);
-})();
+    if (e.target.files.
