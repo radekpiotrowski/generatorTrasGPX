@@ -138,6 +138,9 @@
   }
 
   function drawTwoLineCoordPill(cp, unitSize, vp, screenTracks, pinObstacles, uiObstacles, placedRects) {
+    const fadeAlpha = cp.fadeAlpha !== undefined ? cp.fadeAlpha : 1;
+    if (fadeAlpha <= 0.01) return;
+
     const { mapY, mapW, mapH } = vp;
     const [line1, line2] = cp.lines;
     const fontSize = Math.max(10, Math.round(unitSize * 0.0074));
@@ -222,25 +225,31 @@
     const fy = best ? best.ly : Math.max(minY, Math.min(maxY, y + d1));
     placedRects.push(best ? best.rect : { x0: fx, x1: fx + pillW, y0: fy, y1: fy + pillH });
 
+    const slideY = (1 - fadeAlpha) * 6;
+    const drawY = fy + slideY;
+    const baseOpacity = 0.65;
+    ctx.globalAlpha = baseOpacity * fadeAlpha;
+
     // Delikatna linia łącząca, jeśli etykieta musiała odsunąć się dalej od kropki
     if (best && best.distIdx > 0) {
       const nearestX = Math.max(fx, Math.min(fx + pillW, x));
-      const nearestY = Math.max(fy, Math.min(fy + pillH, y));
+      const nearestY = Math.max(drawY, Math.min(drawY + pillH, y));
+      ctx.save();
+      ctx.globalAlpha = baseOpacity * fadeAlpha * 0.72;
       ctx.strokeStyle = cp.colorHex;
-      ctx.globalAlpha = 0.72;
       ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.lineTo(nearestX, nearestY);
       ctx.stroke();
-      ctx.globalAlpha = 1;
+      ctx.restore();
     }
 
-    ctx.fillStyle = 'rgba(11, 19, 17, 0.84)';
+    ctx.fillStyle = 'rgba(11, 19, 17, 0.92)';
     ctx.strokeStyle = cp.colorHex;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.roundRect(fx, fy, pillW, pillH, 7);
+    ctx.roundRect(fx, drawY, pillW, pillH, 7);
     ctx.fill();
     ctx.stroke();
 
@@ -248,8 +257,8 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const cx = fx + pillW / 2;
-    ctx.fillText(line1, cx, fy + padY + lineH * 0.5);
-    ctx.fillText(line2, cx, fy + padY + lineH * 1.5);
+    ctx.fillText(line1, cx, drawY + padY + lineH * 0.5);
+    ctx.fillText(line2, cx, drawY + padY + lineH * 1.5);
     ctx.restore();
   }
 
@@ -2019,6 +2028,8 @@
 
     let ridePhaseT;
     let rideT;
+    let rideStartMs;
+    let rideWindowMs;
     let summaryAlpha = 0;
     let camAdjustT = 0;
     let summaryLayout = null;
@@ -2027,6 +2038,8 @@
     if (hasSummary) {
       const summaryWindowMs = Math.min(3000, Math.max(800, dur * 0.45));
       const summaryStartMs = Math.max(500, dur - summaryWindowMs);
+      rideStartMs = summaryStartMs * 0.06;
+      rideWindowMs = summaryStartMs * 0.90;
       ridePhaseT = Math.min(1, elapsedMs / summaryStartMs);
       rideT = Math.max(0, Math.min(1, (ridePhaseT - 0.06) / 0.90));
       if (elapsedMs >= summaryStartMs) {
@@ -2037,6 +2050,8 @@
       summaryPlace = computeSummaryPlacement(state, vp, summaryLayout, isCustomPhoto);
     } else {
       const globalT = Math.min(1, elapsedMs / dur);
+      rideStartMs = dur * 0.08;
+      rideWindowMs = dur * 0.84;
       ridePhaseT = globalT;
       rideT = Math.max(0, Math.min(1, (globalT - 0.08) / 0.84));
     }
@@ -2169,6 +2184,7 @@
     const photoCoordPills = [];
     const pinObstacles = [];
     const pinRad = unitSize * 0.0085 + 2;
+    const coordFadeMs = 420;
 
     states.forEach(({ slot, st }, idx) => {
       const trk = slot.track;
@@ -2220,7 +2236,8 @@
             y: startSp.y,
             colorHex: col.hex,
             lines: formatDMSLines(p0.lat, p0.lon),
-            isStart: true
+            isStart: true,
+            fadeAlpha: easeOutCubic(elapsedMs / coordFadeMs)
           });
         }
       }
@@ -2237,12 +2254,18 @@
           y1: endSp.y + pinRad
         });
         if (isCustomPhoto && endLabel === 'M') {
+          const finishFrac = state.globalSpanMs > 0
+            ? Math.max(0, Math.min(1, (trk.simEndMs - state.globalStartMs) / state.globalSpanMs))
+            : 1;
+          const finishElapsedMs = rideStartMs + finishFrac * rideWindowMs;
+          const msSinceFinish = Math.max(0, elapsedMs - finishElapsedMs);
           photoCoordPills.push({
             x: endSp.x,
             y: endSp.y,
             colorHex: col.hex,
             lines: formatDMSLines(lastPt.lat, lastPt.lon),
-            isStart: false
+            isStart: false,
+            fadeAlpha: easeOutCubic(msSinceFinish / coordFadeMs)
           });
         }
       }
