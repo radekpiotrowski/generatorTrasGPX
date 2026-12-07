@@ -1226,20 +1226,12 @@ input[type="file"] { display: none; }
   gap: 8px;
 }
 
-.share-video-btn {
-  background: rgba(249, 115, 22, 0.22) !important;
-  border-color: rgba(251, 146, 60, 0.65) !important;
-  color: #ffedd5 !important;
-}
-
-.share-video-btn:hover:not(:disabled) {
-  background: linear-gradient(135deg, #f97316, #ea580c) !important;
-  border-color: #fb923c !important;
-  color: #ffffff !important;
-}
-
-.share-video-btn[hidden] {
-  display: none;
+.export-share-note {
+  font-size: 12px;
+  font-weight: 500;
+  color: #cbd5e1;
+  text-align: center;
+  line-height: 1.4;
 }
 
 /* PODGLĄD MAPY */

@@ -82,7 +82,6 @@
   const exportResult = document.getElementById('exportResult');
   const exportResultMsg = document.getElementById('exportResultMsg');
   const downloadAgainBtn = document.getElementById('downloadAgainBtn');
-  const shareVideoBtn = document.getElementById('shareVideoBtn');
   const resetBtn = document.getElementById('resetBtn');
   const statusText = document.getElementById('statusText');
   const tracksSummary = document.getElementById('tracksSummary');
@@ -386,7 +385,6 @@
     lastExport = null;
     exportResult.hidden = true;
     exportResultMsg.textContent = '';
-    shareVideoBtn.hidden = true;
   }
 
   function updateExportResultUI() {
@@ -396,7 +394,6 @@
     }
     exportResultMsg.textContent = tr().exportSuccessMsg(lastExport.formatLabel);
     exportResult.hidden = false;
-    shareVideoBtn.hidden = !lastExport.canShareFile;
   }
 
   function triggerExportDownload(exp) {
@@ -411,16 +408,6 @@
 
   downloadAgainBtn.addEventListener('click', () => {
     triggerExportDownload(lastExport);
-  });
-
-  shareVideoBtn.addEventListener('click', async () => {
-    if (!lastExport || !lastExport.canShareFile || !lastExport.file) return;
-    try {
-      await navigator.share({
-        files: [lastExport.file],
-        title: 'GPX Alive'
-      });
-    } catch {}
   });
 
   inTimeline.addEventListener('input', () => {
@@ -2480,20 +2467,7 @@
       const filename = `gpx-alive-animation.${ext}`;
       const formatLabel = ext.toUpperCase();
 
-      let shareFile = null;
-      let canShareFile = false;
-      try {
-        if (typeof File === 'function') {
-          shareFile = new File([blob], filename, { type: blob.type || finalMime });
-          if (typeof navigator.share === 'function' && typeof navigator.canShare === 'function') {
-            canShareFile = navigator.canShare({ files: [shareFile] });
-          }
-        }
-      } catch {
-        canShareFile = false;
-      }
-
-      lastExport = { url, blob, file: shareFile, ext, formatLabel, filename, canShareFile };
+      lastExport = { url, blob, ext, formatLabel, filename };
       triggerExportDownload(lastExport);
       updateExportResultUI();
 
