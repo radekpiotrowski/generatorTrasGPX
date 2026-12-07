@@ -19,7 +19,7 @@ body {
   align-items: center;
 }
 
-/* GÓRNA BELKA NAWIGACJI (IDENTYCZNA JAK W INDEX.HTML) */
+/* GÓRNA BELKA NAWIGACJI (SZEROKOŚĆ CONTENTU STRONY) */
 header {
   position: sticky;
   top: 0;
@@ -38,9 +38,9 @@ header a {
 
 .container {
   width: 100%;
-  max-width: 1180px;
+  max-width: 1460px;
   margin: 0 auto;
-  padding: 0 20px;
+  padding: 0 16px;
 }
 
 .nav {
@@ -267,6 +267,10 @@ header a {
   font-size: 10.5px;
   font-weight: 500;
   color: var(--muted);
+}
+
+.section-hint[hidden] {
+  display: none;
 }
 
 .tracks-summary {
@@ -1551,6 +1555,7 @@ canvas {
 }
 
 @media (max-width: 640px) {
+  .container { padding: 0 10px; }
   .page-shell { padding: 10px; gap: 10px; }
   .card { padding: 11px 12px; }
   .map-bar {
