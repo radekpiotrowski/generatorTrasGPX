@@ -2253,4 +2253,270 @@
   });
 
   slotFileInput.addEventListener('change', (e) => {
-    if (e.target.files.
+    if (e.target.files.length) loadFilesIntoSlots(e.target.files, pendingSlotIndex);
+    slotFileInput.value = '';
+  });
+
+  dropOverlay.addEventListener('click', () => fileInput.click());
+  dropZone.addEventListener('dragover', (e) => e.preventDefault());
+  dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    if (e.dataTransfer.files && e.dataTransfer.files.length) {
+      loadFilesIntoSlots(e.dataTransfer.files, null);
+    }
+  });
+
+  inMultiDay.addEventListener('change', () => {
+    const active = getActiveSlots();
+    if (inMultiDay.checked && active.length < 2) {
+      inMultiDay.checked = false;
+      updateMultiDayAndTimeSyncUI();
+      return;
+    }
+    savedMultiDayPref = inMultiDay.checked;
+    savePrefs();
+    updateMultiDayAndTimeSyncUI();
+    if (active.length) {
+      recomputeGlobalTimeline();
+      startAnimation();
+    }
+  });
+
+  inUseGpxPace.addEventListener('change', () => {
+    syncUiFlagsToState();
+    savePrefs();
+    if (getActiveSlots().length && !appState.isPaused) {
+      startAnimation();
+    }
+  });
+
+  inTimeSync.addEventListener('change', () => {
+    savePrefs();
+    if (getActiveSlots().length) {
+      recomputeGlobalTimeline();
+      startAnimation();
+    }
+  });
+
+  inShowElev.addEventListener('change', () => {
+    syncUiFlagsToState();
+    savePrefs();
+    if (getActiveSlots().length) {
+      Renderer.computeOverviewCamera(appState);
+      Renderer.preloadTiles(appState);
+      if (!appState.isPaused) startAnimation();
+      else Renderer.renderFrame(lastElapsed, appState);
+    } else {
+      Renderer.syncVectorMapVisibility(appState);
+    }
+  });
+
+  inShowLegend.addEventListener('change', () => {
+    syncUiFlagsToState();
+    savePrefs();
+    if (getActiveSlots().length) {
+      Renderer.computeOverviewCamera(appState);
+      Renderer.preloadTiles(appState);
+      if (!appState.isPaused) startAnimation();
+      else Renderer.renderFrame(lastElapsed, appState);
+    } else {
+      Renderer.syncVectorMapVisibility(appState);
+    }
+  });
+
+  aspectTiles.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (isRecording) return;
+      applyAspectRatio(btn.dataset.aspect, true);
+    });
+  });
+
+  inDuration.addEventListener('input', () => {
+    const v = parseFloat(inDuration.value);
+    if (!isNaN(v) && v >= 1 && v <= 300) {
+      savePrefs();
+      if (appState.isPaused || !getActiveSlots().length) {
+        const dur = getDurationMs();
+        pausedElapsed = Math.min(pausedElapsed, dur);
+        lastElapsed = Math.min(lastElapsed, dur);
+        updateTimelineUI(lastElapsed, dur);
+      }
+    }
+  });
+
+  inDuration.addEventListener('change', () => {
+    let v = parseFloat(inDuration.value);
+    if (isNaN(v) || v < 1) v = 1;
+    if (v > 300) v = 300;
+    inDuration.value = String(Math.round(v));
+    savePrefs();
+
+    const dur = getDurationMs();
+    if (getActiveSlots().length) {
+      if (appState.isPaused) {
+        pausedElapsed = Math.min(pausedElapsed, dur);
+        lastElapsed = pausedElapsed;
+        updateTimelineUI(lastElapsed, dur);
+        Renderer.renderFrame(lastElapsed, appState);
+      } else {
+        startAnimation();
+      }
+    } else {
+      updateTimelineUI(0, dur);
+    }
+  });
+
+  recordBtn.addEventListener('click', async () => {
+    if (!getActiveSlots().length || isRecording) return;
+    setPickMode(null);
+    clearLastExport();
+
+    appState.isPaused = false;
+    updatePauseBtnUI();
+
+    const t = tr();
+    isRecording = true;
+    updatePlaybackButtonsDisabled();
+    setAspectTilesDisabled(true);
+    setMapPillsDisabled(true);
+    setSampleButtonsLoading(isLoadingSample);
+    updateResetBtnState();
+    recordBtn.textContent = t.recFetch;
+    statusText.textContent = t.recPrep;
+
+    await Promise.race([
+      Renderer.preloadTiles(appState),
+      new Promise((res) => setTimeout(res, 8000))
+    ]);
+
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+
+    // Rozgrzanie warstw rysowania (ślad, wykres, znak wodny, fonty, plakietka) przed włączeniem nagrywania
+    const dur = getDurationMs();
+    Renderer.renderFrame(Math.round(dur * 0.96), appState);
+    await new Promise((r) => requestAnimationFrame(r));
+
+    pausedElapsed = 0;
+    lastElapsed = 0;
+    updateTimelineUI(0, dur);
+    Renderer.renderFrame(0, appState);
+    await new Promise((r) => requestAnimationFrame(r));
+    if (MAP_PROVIDERS[appState.currentMapStyle]?.isVector) {
+      await new Promise((r) => setTimeout(r, 80));
+      Renderer.renderFrame(0, appState);
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+
+    const mimeCandidates = [
+      'video/mp4;codecs=avc1',
+      'video/mp4',
+      'video/webm;codecs=vp9',
+      'video/webm;codecs=vp8',
+      'video/webm'
+    ];
+    const mimeType = mimeCandidates.find((m) => MediaRecorder.isTypeSupported(m)) || '';
+    const ext = mimeType.includes('mp4') ? 'mp4' : 'webm';
+
+    // Jednorazowe rozgrzanie enkodera wideo dla danego formatu i rozdzielczości,
+    // żeby pierwsze generowanie nie ucinało początkowych sekund animacji
+    const recSig = `${mimeType}|${canvas.width}x${canvas.height}`;
+    if (lastWarmedRecorderSig !== recSig) {
+      try {
+        const warmStream = canvas.captureStream(60);
+        const warmRec = new MediaRecorder(warmStream, mimeType ? { mimeType, videoBitsPerSecond: 7000000 } : {});
+        let warmDone = false;
+        await new Promise((resolve) => {
+          const finishWarm = () => {
+            if (warmDone) return;
+            warmDone = true;
+            try { warmStream.getTracks().forEach((track) => track.stop()); } catch {}
+            resolve();
+          };
+          const maxTimer = setTimeout(finishWarm, 4500);
+          warmRec.onstop = () => { clearTimeout(maxTimer); finishWarm(); };
+          warmRec.onerror = () => { clearTimeout(maxTimer); finishWarm(); };
+          warmRec.start();
+          setTimeout(() => {
+            if (warmRec.state === 'recording') {
+              try { warmRec.stop(); } catch { clearTimeout(maxTimer); finishWarm(); }
+            } else {
+              clearTimeout(maxTimer);
+              finishWarm();
+            }
+          }, 420);
+        });
+        lastWarmedRecorderSig = recSig;
+      } catch {}
+      Renderer.renderFrame(0, appState);
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+
+    const stream = canvas.captureStream(60);
+    Renderer.renderFrame(0, appState);
+    await new Promise((r) => requestAnimationFrame(r));
+
+    const recorder = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: 7000000 } : {});
+    const chunks = [];
+    recRecorder = recorder;
+    recStopScheduled = false;
+    recLastPct = -1;
+    recElapsed = 0;
+    recLastFrameTs = null;
+    recWarmupFrames = 12;
+
+    recorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+    recorder.onstop = () => {
+      isRecording = false;
+      recRecorder = null;
+      recStopScheduled = false;
+      try { stream.getTracks().forEach((track) => track.stop()); } catch {}
+
+      const finalMime = mimeType || 'video/webm';
+      const blob = new Blob(chunks, { type: finalMime });
+      const url = URL.createObjectURL(blob);
+      const filename = `gpx-alive-animation.${ext}`;
+      const formatLabel = ext.toUpperCase();
+
+      let shareFile = null;
+      let canShareFile = false;
+      try {
+        if (typeof File === 'function') {
+          shareFile = new File([blob], filename, { type: blob.type || finalMime });
+          if (typeof navigator.share === 'function' && typeof navigator.canShare === 'function') {
+            canShareFile = navigator.canShare({ files: [shareFile] });
+          }
+        }
+      } catch {
+        canShareFile = false;
+      }
+
+      lastExport = { url, blob, file: shareFile, ext, formatLabel, filename, canShareFile };
+      triggerExportDownload(lastExport);
+      updateExportResultUI();
+
+      updatePlaybackButtonsDisabled();
+      setAspectTilesDisabled(false);
+      setMapPillsDisabled(false);
+      setSampleButtonsLoading(isLoadingSample);
+      updateResetBtnState();
+      recordBtn.textContent = tr().btnGenerate;
+      updateStatusLine();
+      startAnimation();
+    };
+
+    recorder.start();
+    startTime = null;
+    rafId = requestAnimationFrame(loop);
+  });
+
+  if (window.GPXInfoPanels) {
+    window.GPXInfoPanels.init(tr);
+  }
+  restoreSavedPrefs();
+  syncUiFlagsToState();
+  updateTimelineUI(0, getDurationMs());
+  applyLanguage(currentLang, false);
+})();
