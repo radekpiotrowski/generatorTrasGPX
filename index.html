@@ -6,63 +6,113 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>GPX Alive – Free GPX to Video Animation Maker</title>
   <meta name="description" content="GPX Alive is a free GPX to video animation maker. Upload one or many GPX tracks or a .zip archive, animate multi-day trips, use 10 map styles or your own background photo, add POIs and export 60 FPS videos." />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <meta name="application-name" content="GPX Alive" />
+  <meta name="apple-mobile-web-app-title" content="GPX Alive" />
+  <meta name="author" content="Radek Piotrowski" />
+  <meta name="theme-color" content="#08100e" />
+
   <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="GPX Alive" />
   <meta property="og:title" content="GPX Alive – Turn GPX Tracks into Video Animations" />
   <meta property="og:description" content="Animate your route or multi-day trip on a map or your own background photo with GPX Alive, compare multiple tracks side by side and export ready-to-post video. Free, no sign-up, 100% private." />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="pl_PL" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="GPX Alive – Turn GPX Tracks into Video Animations" />
+  <meta name="twitter:description" content="Animate your route or multi-day trip on a map or your own background photo with GPX Alive, compare multiple tracks side by side and export ready-to-post video. Free, no sign-up, 100% private." />
+
   <link rel="icon" type="image/svg+xml" href="./logo.svg" />
 
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
-    "@type": "FAQPage",
-    "mainEntity": [
+    "@graph": [
       {
-        "@type": "Question",
-        "name": "How do I convert a GPX file to a video?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Upload your GPX file to GPX Alive, choose a map style or your own background photo and video format, then click \"Generate video\". The route is animated and saved as a video file."
-        }
+        "@type": "WebSite",
+        "name": "GPX Alive",
+        "alternateName": ["GPXAlive", "GPX Alive App"],
+        "inLanguage": ["en", "pl"],
+        "description": "GPX Alive is a free browser-based GPX to video animation maker."
       },
       {
-        "@type": "Question",
-        "name": "Is GPX Alive really free?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Yes. It is free, has no ads and needs no account."
-        }
+        "@type": "SoftwareApplication",
+        "name": "GPX Alive",
+        "applicationCategory": "MultimediaApplication",
+        "operatingSystem": "Web Browser",
+        "browserRequirements": "Requires JavaScript. Works in Chrome, Edge, Safari, Firefox.",
+        "isAccessibleForFree": true,
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "Radek Piotrowski"
+        },
+        "featureList": [
+          "Single and multi-track GPX to 60 FPS video export",
+          "Sequential multi-day trip animation with continuous elevation chart",
+          "10 map styles and custom background photo with frame and track positioning",
+          "Custom POI markers and waypoints import",
+          "16:9, 9:16 and 1:1 video formats",
+          "100% local processing in browser without uploading files"
+        ]
       },
       {
-        "@type": "Question",
-        "name": "Are my GPX files uploaded anywhere?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "No. Everything runs locally in your browser, so your tracks stay on your device."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "Can I compare several tracks in one video?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Yes. Add multiple GPX files, give each a name and color, and watch them move on the same map and elevation chart."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "Where can I get GPX files?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Export them from Strava, Garmin Connect, Komoot, Veloplanner and most other sports or route-planning apps."
-        }
-      },
-      {
-        "@type": "Question",
-        "name": "Can I animate a multi-day trip from several GPX files?",
-        "acceptedAnswer": {
-          "@type": "Answer",
-          "text": "Yes. Enable \"Multi-day trip\" in GPX Alive, upload multiple GPX files (or a single .zip archive) and drag cards to set their order. Stages play sequentially on one continuous elevation chart with total distance and max elevation on the chart."
-        }
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How do I convert a GPX file to a video?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Upload your GPX file to GPX Alive, choose a map style or your own background photo and video format, then click \"Generate video\". The route is animated and saved as a video file."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is GPX Alive really free?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. It is free, has no ads and needs no account."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Are my GPX files uploaded anywhere?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Everything runs locally in your browser, so your tracks stay on your device."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I compare several tracks in one video?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Add multiple GPX files, give each a name and color, and watch them move on the same map and elevation chart."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Where can I get GPX files?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Export them from Strava, Garmin Connect, Komoot, Veloplanner and most other sports or route-planning apps."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I animate a multi-day trip from several GPX files?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Enable \"Multi-day trip\" in GPX Alive, upload multiple GPX files (or a single .zip archive) and drag cards to set their order. Stages play sequentially on one continuous elevation chart with total distance and max elevation on the chart."
+            }
+          }
+        ]
       }
     ]
   }
@@ -251,7 +301,7 @@
     }
     .hero h1 {
       margin: 0 auto 16px;
-      max-width: 820px;
+      max-width: 860px;
       font-size: clamp(30px, 5vw, 52px);
       line-height: 1.12;
       letter-spacing: -0.025em;
@@ -538,7 +588,7 @@
     <section class="hero">
       <div class="container">
         <div class="pill" data-i18n="heroPill">100% free • No sign-up • Runs locally in your browser</div>
-        <h1 data-i18n-html="heroTitle">Turn <span>GPX</span> files into animated route videos</h1>
+        <h1 data-i18n-html="heroTitle"><span>GPX Alive</span> – Turn GPX files into animated route videos</h1>
         <p data-i18n="heroSub">
           Upload one track, compare several riders at once, or animate a multi-day trip stage by stage. Add POIs, pick a map style or your own background photo and export video for Strava, YouTube, Instagram Reels or your own video.
         </p>
@@ -772,7 +822,7 @@
         navCoffee: '☕ Buy me a coffee',
         navLaunch: 'Launch',
         heroPill: '100% free • No sign-up • Runs locally in your browser',
-        heroTitle: 'Turn <span>GPX</span> files into animated route videos',
+        heroTitle: '<span>GPX Alive</span> – Turn GPX files into animated route videos',
         heroSub: 'Upload one track, compare several riders at once, or animate a multi-day trip stage by stage. Add POIs, pick a map style or your own background photo and export video for Strava, YouTube, Instagram Reels or your own video.',
         heroCtaOpen: 'Open Generator',
         heroCtaDemo: 'See examples',
@@ -849,7 +899,7 @@
         navCoffee: '☕ Postaw kawę',
         navLaunch: 'Uruchom',
         heroPill: '100% za darmo • Bez logowania • Działa lokalnie w przeglądarce',
-        heroTitle: 'Zamień pliki <span>GPX</span> w animowane wideo trasy',
+        heroTitle: '<span>GPX Alive</span> – zamień pliki GPX w animowane wideo trasy',
         heroSub: 'Wgraj jedną trasę, porównaj przejazd kilku osób naraz albo zanimuj wielodniową wyprawę etap po etapie. Dodaj punkty POI, wybierz styl mapy lub własne zdjęcie w tle i pobierz wideo na Stravę, YouTube lub Instagram Reels czy własne wideo.',
         heroCtaOpen: 'Otwórz Generator',
         heroCtaDemo: 'Zobacz przykłady',
@@ -935,9 +985,13 @@
       const metaDesc = document.querySelector('meta[name="description"]');
       const ogTitle = document.querySelector('meta[property="og:title"]');
       const ogDesc = document.querySelector('meta[property="og:description"]');
+      const twTitle = document.querySelector('meta[name="twitter:title"]');
+      const twDesc = document.querySelector('meta[name="twitter:description"]');
       if (metaDesc) metaDesc.setAttribute('content', t.metaDesc);
       if (ogTitle) ogTitle.setAttribute('content', t.ogTitle);
       if (ogDesc) ogDesc.setAttribute('content', t.ogDesc);
+      if (twTitle) twTitle.setAttribute('content', t.ogTitle);
+      if (twDesc) twDesc.setAttribute('content', t.ogDesc);
 
       if (saveChoice) localStorage.setItem('gpx_anim_lang', lang);
 
