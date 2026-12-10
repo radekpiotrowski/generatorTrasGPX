@@ -1236,11 +1236,13 @@
     ctx.restore();
   }
 
-  function getHMaxMetrics(fx, fy, rawEle, unitSize, py0, W, padR) {
-    const poleH = Math.max(13, Math.round(unitSize * 0.010));
-    const flagW = Math.max(10, Math.round(unitSize * 0.0072));
-    const flagH = Math.max(7, Math.round(unitSize * 0.0052));
-    const fontSize = Math.max(10, Math.round(unitSize * 0.0072));
+  function getHMaxMetrics(fx, fy, rawEle, unitSize, py0, W, padR, isPortrait, H) {
+    const fontSize = isPortrait
+      ? Math.max(20, Math.round(W * 0.0195))
+      : Math.max(13, Math.round(H * 0.015));
+    const poleH = Math.max(14, Math.round(fontSize * 1.25));
+    const flagW = Math.max(10, Math.round(fontSize * 0.88));
+    const flagH = Math.max(7, Math.round(fontSize * 0.62));
     const label = `${Math.round(rawEle)} m`;
     const topY = Math.max(py0 + 4, fy - poleH);
 
@@ -1249,7 +1251,7 @@
     const textW = ctx.measureText(label).width;
     ctx.restore();
 
-    const textX = Math.min(W - padR - textW - 2, fx + flagW + 5);
+    const textX = Math.min(W - padR - textW - 2, fx + flagW + 6);
     const textY = topY + flagH * 0.5;
     const box = {
       x0: fx - 3,
@@ -1264,11 +1266,11 @@
     ctx.save();
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(m.fx, m.fy, 2.4, 0, Math.PI * 2);
+    ctx.arc(m.fx, m.fy, 2.8, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.8;
+    ctx.lineWidth = 2.0;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(m.fx, m.fy);
@@ -1276,7 +1278,7 @@
     ctx.stroke();
 
     ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = 'rgba(11, 19, 17, 0.75)';
+    ctx.strokeStyle = 'rgba(11, 19, 17, 0.8)';
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(m.fx, m.topY);
@@ -1289,8 +1291,8 @@
     ctx.font = `800 ${m.fontSize}px Inter, system-ui, sans-serif`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.lineWidth = 3.2;
-    ctx.strokeStyle = 'rgba(11, 19, 17, 0.92)';
+    ctx.lineWidth = 3.6;
+    ctx.strokeStyle = 'rgba(11, 19, 17, 0.94)';
     ctx.strokeText(m.label, m.textX, m.textY);
     ctx.fillStyle = '#ffffff';
     ctx.fillText(m.label, m.textX, m.textY);
@@ -1504,43 +1506,49 @@
   }
 
   function getSummaryCardLayout(vp, summaryData) {
-    const { unitSize, mapW, isPortrait } = vp;
+    const { mapW, mapH, isPortrait } = vp;
     const count = summaryData.items.length;
     const cols = count === 0 ? 0 : (isPortrait && count === 4 ? 2 : count);
     const rows = cols > 0 ? Math.ceil(count / cols) : 0;
 
-    const padX = Math.max(14, Math.round(unitSize * 0.011));
-    const padY = Math.max(12, Math.round(unitSize * 0.010));
-    const gap = Math.max(8, Math.round(unitSize * 0.0058));
+    // Skala bazująca na szerokości (9:16 ma 1080px, dzięki czemu karta i czcionki są wyraźnie większe na telefonie)
+    const s = isPortrait
+      ? mapW
+      : Math.round(Math.min(mapW * 0.78, Math.max(660, mapH * 1.05)));
 
-    const logoSize = Math.max(20, Math.round(unitSize * 0.015));
-    const brandFontSize = Math.max(11, Math.round(unitSize * 0.0085));
-    const titleFontSize = Math.max(14, Math.round(unitSize * 0.011));
-    const labelFontSize = Math.max(9, Math.round(unitSize * 0.0062));
-    const valueFontSize = Math.max(16, Math.round(unitSize * 0.0125));
-    const unitFontSize = Math.max(10, Math.round(unitSize * 0.0076));
+    const padX = Math.max(18, Math.round(s * 0.026));
+    const padY = Math.max(15, Math.round(s * 0.022));
+    const gap = Math.max(10, Math.round(s * 0.014));
 
-    const tileH = cols > 0 ? Math.max(46, Math.round(unitSize * 0.036)) : 0;
-    const prefTileW = cols > 0 ? Math.max(88, Math.round(unitSize * (cols >= 4 ? 0.068 : 0.072))) : 0;
-    const minCardW = Math.max(210, Math.round(unitSize * 0.165));
+    const logoSize = Math.max(24, Math.round(s * 0.034));
+    const brandFontSize = Math.max(14, Math.round(s * 0.020));
+    const titleFontSize = Math.max(18, Math.round(s * 0.030));
+    const labelFontSize = Math.max(12, Math.round(s * 0.017));
+    const valueFontSize = Math.max(22, Math.round(s * 0.038));
+    const unitFontSize = Math.max(14, Math.round(s * 0.022));
+
+    const tileH = cols > 0 ? Math.max(64, Math.round(s * 0.112)) : 0;
+    const prefTileFactor = cols >= 4 ? 0.19 : (cols === 3 ? 0.22 : 0.265);
+    const prefTileW = cols > 0 ? Math.max(118, Math.round(s * prefTileFactor)) : 0;
+    const minCardW = Math.max(280, Math.round(s * 0.42));
     const rawCardW = cols > 0
       ? Math.max(minCardW, padX * 2 + cols * prefTileW + (cols - 1) * gap)
-      : Math.max(220, Math.round(unitSize * 0.21));
+      : Math.max(300, Math.round(s * 0.48));
     const cardW = Math.min(mapW - 24, rawCardW);
     const tileW = cols > 0 ? Math.floor((cardW - padX * 2 - (cols - 1) * gap) / cols) : 0;
 
     let contentH = padY + logoSize;
     let titleOffsetY = 0;
     if (summaryData.title) {
-      titleOffsetY = contentH + Math.round(unitSize * 0.006);
-      contentH = titleOffsetY + titleFontSize + Math.round(unitSize * 0.002);
+      titleOffsetY = contentH + Math.round(s * 0.011);
+      contentH = titleOffsetY + titleFontSize + Math.round(s * 0.004);
     }
 
     let sepY = 0;
     let gridTopY = 0;
     if (rows > 0) {
-      sepY = contentH + Math.round(unitSize * 0.0075);
-      gridTopY = sepY + Math.round(unitSize * 0.0075);
+      sepY = contentH + Math.round(s * 0.013);
+      gridTopY = sepY + Math.round(s * 0.013);
       contentH = gridTopY + rows * tileH + (rows - 1) * gap;
     }
 
@@ -1704,12 +1712,12 @@
     let bestAdjusted = null;
 
     for (const c of candidates) {
-      const shiftPxX = c.dirX * Math.min(mapW * 0.16, cardW * 0.45);
-      const shiftPxY = c.dirY * Math.min(mapH * 0.18, cardH * 0.65);
+      const shiftPxX = c.dirX * Math.min(mapW * 0.18, cardW * 0.45);
+      const shiftPxY = c.dirY * Math.min(mapH * 0.22, cardH * 0.72);
       const camOffset = {
         dWx: shiftPxX / baseScale,
         dWy: shiftPxY / baseScale,
-        dz: -0.22
+        dz: -0.26
       };
       const adjCam = getCameraAtTime(1, camOffset, 1, false);
       const rect = { x0: c.x, x1: c.x + cardW, y0: c.y, y1: c.y + cardH };
@@ -1746,26 +1754,26 @@
     ctx.shadowBlur = 22;
     ctx.shadowOffsetY = 10;
 
-    ctx.fillStyle = isDarkMap ? 'rgba(11, 19, 17, 0.85)' : 'rgba(11, 19, 17, 0.78)';
+    ctx.fillStyle = isDarkMap ? 'rgba(11, 19, 17, 0.87)' : 'rgba(11, 19, 17, 0.82)';
     ctx.beginPath();
-    ctx.roundRect(x, drawY, cardW, cardH, 16);
+    ctx.roundRect(x, drawY, cardW, cardH, 18);
     ctx.fill();
 
     ctx.shadowBlur = 0;
     ctx.shadowOffsetY = 0;
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
-    ctx.lineWidth = 1.3;
+    ctx.lineWidth = 1.4;
     ctx.stroke();
 
     const barGrad = ctx.createLinearGradient(x + 18, 0, x + cardW - 18, 0);
     barGrad.addColorStop(0, '#fb923c');
     barGrad.addColorStop(1, '#ea580c');
     ctx.strokeStyle = barGrad;
-    ctx.lineWidth = 3.2;
+    ctx.lineWidth = 3.5;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(x + 18, drawY + 1.6);
-    ctx.lineTo(x + cardW - 18, drawY + 1.6);
+    ctx.moveTo(x + 18, drawY + 1.8);
+    ctx.lineTo(x + cardW - 18, drawY + 1.8);
     ctx.stroke();
 
     const ix = x + padX;
@@ -1805,11 +1813,11 @@
         const tx = x + padX + col * (tileW + gap);
         const ty = drawY + gridTopY + row * (tileH + gap);
 
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.07)';
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
         ctx.lineWidth = 1;
         ctx.beginPath();
-        ctx.roundRect(tx, ty, tileW, tileH, 10);
+        ctx.roundRect(tx, ty, tileW, tileH, 12);
         ctx.fill();
         ctx.stroke();
 
@@ -1817,25 +1825,25 @@
         ctx.fillStyle = '#cbd5e1';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
-        ctx.fillText(item.label, tx + tileW / 2, ty + Math.max(6, Math.round(tileH * 0.14)));
+        ctx.fillText(item.label, tx + tileW / 2, ty + Math.max(8, Math.round(tileH * 0.14)));
 
         let valFS = valueFontSize;
         let unitFS = unitFontSize;
         ctx.font = `800 ${valFS}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
         let valW = ctx.measureText(item.value).width;
         let unitW = 0;
-        const unitGap = item.unit ? 4 : 0;
+        const unitGap = item.unit ? 5 : 0;
         if (item.unit) {
           ctx.font = `700 ${unitFS}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
           unitW = ctx.measureText(item.unit).width;
         }
 
         let totalW = valW + unitGap + unitW;
-        const maxInnerW = Math.max(40, tileW - 10);
+        const maxInnerW = Math.max(40, tileW - 14);
         if (totalW > maxInnerW) {
           const ratio = maxInnerW / totalW;
-          valFS = Math.max(10, Math.floor(valFS * ratio));
-          unitFS = Math.max(8, Math.floor(unitFS * ratio));
+          valFS = Math.max(12, Math.floor(valFS * ratio));
+          unitFS = Math.max(9, Math.floor(unitFS * ratio));
           ctx.font = `800 ${valFS}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
           valW = ctx.measureText(item.value).width;
           if (item.unit) {
@@ -2359,23 +2367,34 @@
       ctx.lineTo(W, py0);
       ctx.stroke();
 
-      const padL = W * 0.055;
-      const padR = W * 0.025;
-      const padT = Math.max(46, elevH * 0.25);
-      const padB = elevH * 0.16;
-      const plotW = W - padL - padR;
-      const plotH = Math.max(40, elevH - padT - padB);
-      const plotY0 = py0 + padT;
-      const plotY1 = py0 + padT + plotH;
+      const axisFontSize = isPortrait
+        ? Math.max(22, Math.round(W * 0.022))
+        : Math.max(15, Math.round(H * 0.0175));
 
       const step = Math.max(10, Math.ceil((state.globalMaxEle - state.globalMinEle) / 4 / 25) * 25);
       const yMinTick = Math.max(0, Math.floor(state.globalMinEle / step) * step);
       const yMaxTick = Math.max(yMinTick + step, Math.ceil(state.globalMaxEle / step) * step);
 
+      ctx.font = `700 ${axisFontSize}px Inter, system-ui, sans-serif`;
+      let maxTickW = 0;
+      for (let v = yMinTick; v <= yMaxTick; v += step) {
+        const w = ctx.measureText(`${v}m`).width;
+        if (w > maxTickW) maxTickW = w;
+      }
+
+      const padL = Math.max(W * 0.055, Math.ceil(maxTickW + 18));
+      const padR = Math.max(W * 0.03, 34);
+      const padT = Math.max(isPortrait ? 86 : 52, Math.round(elevH * 0.26));
+      const padB = Math.max(elevH * 0.16, axisFontSize + 16);
+      const plotW = W - padL - padR;
+      const plotH = Math.max(40, elevH - padT - padB);
+      const plotY0 = py0 + padT;
+      const plotY1 = py0 + padT + plotH;
+
       const eleToY = (e) => plotY1 - ((e - yMinTick) / (yMaxTick - yMinTick)) * plotH;
       const kmToX = (km) => padL + (km / state.globalMaxKm) * plotW;
 
-      ctx.font = `600 ${Math.round(unitSize * 0.0072)}px Inter, system-ui, sans-serif`;
+      ctx.font = `700 ${axisFontSize}px Inter, system-ui, sans-serif`;
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       for (let v = yMinTick; v <= yMaxTick; v += step) {
@@ -2385,8 +2404,8 @@
         ctx.moveTo(padL, gy);
         ctx.lineTo(W - padR, gy);
         ctx.stroke();
-        ctx.fillStyle = '#94a8a0';
-        ctx.fillText(`${v}m`, padL - 8, gy);
+        ctx.fillStyle = '#cbd5e1';
+        ctx.fillText(`${v}m`, padL - 10, gy);
       }
 
       const hMaxList = [];
@@ -2402,14 +2421,14 @@
           }
           if (bestState && bestState.st.progress > 0 && bestState.st.km >= bestState.slot.track.hMax.km) {
             const trk = bestState.slot.track;
-            hMaxList.push(getHMaxMetrics(kmToX(trk.cumStartKm + trk.hMax.km), eleToY(trk.hMax.smoothEle), trk.hMax.rawEle, unitSize, py0, W, padR));
+            hMaxList.push(getHMaxMetrics(kmToX(trk.cumStartKm + trk.hMax.km), eleToY(trk.hMax.smoothEle), trk.hMax.rawEle, unitSize, py0, W, padR, isPortrait, H));
           }
         } else {
           for (const { slot, st } of states) {
             const trk = slot.track;
             if (!trk.hasEle || !trk.hMax || st.progress <= 0) continue;
             if (st.km >= trk.hMax.km) {
-              hMaxList.push(getHMaxMetrics(kmToX(trk.hMax.km), eleToY(trk.hMax.smoothEle), trk.hMax.rawEle, unitSize, py0, W, padR));
+              hMaxList.push(getHMaxMetrics(kmToX(trk.hMax.km), eleToY(trk.hMax.smoothEle), trk.hMax.rawEle, unitSize, py0, W, padR, isPortrait, H));
             }
           }
         }
@@ -2417,11 +2436,13 @@
 
       if (multiDay) {
         const finishedBadges = [];
-        const pillGap = 3;
-        const kmFontSize = Math.max(10, Math.round(unitSize * 0.0063));
-        const padX = 5;
-        const pillH = kmFontSize + 6;
-        const laneStepY = pillH + 3;
+        const pillGap = 4;
+        const kmFontSize = isPortrait
+          ? Math.max(20, Math.round(W * 0.0195))
+          : Math.max(13, Math.round(H * 0.0145));
+        const padX = Math.max(7, Math.round(kmFontSize * 0.42));
+        const pillH = Math.round(kmFontSize * 1.55);
+        const laneStepY = pillH + 5;
 
         states.forEach(({ slot, st }, idx) => {
           const trk = slot.track;
@@ -2465,9 +2486,9 @@
             const pillW = ctx.measureText(kmLabel).width + padX * 2;
             const lx = Math.max(padL, Math.min(W - padR - pillW, sepX - pillW / 2));
 
-            let chosenLy = py0 + 3;
+            let chosenLy = py0 + 4;
             for (let lane = 0; lane < 5; lane++) {
-              const candLy = py0 + 3 + lane * laneStepY;
+              const candLy = py0 + 4 + lane * laneStepY;
               const candRect = { x0: lx, x1: lx + pillW, y0: candLy, y1: candLy + pillH };
               const hitsBadge = finishedBadges.some((b) => rectsOverlap(candRect, b.rect, pillGap));
               const hitsHMax = hMaxList.some((hm) => rectsOverlap(candRect, hm.box, 3));
@@ -2476,7 +2497,7 @@
                 break;
               }
               if (lane === 4) {
-                chosenLy = py0 + 3;
+                chosenLy = py0 + 4;
               }
             }
 
@@ -2518,15 +2539,15 @@
         for (const b of finishedBadges) {
           ctx.save();
           ctx.font = `700 ${kmFontSize}px Inter, system-ui, sans-serif`;
-          ctx.globalAlpha = 0.65;
+          ctx.globalAlpha = 0.85;
           ctx.fillStyle = '#0b1311';
           ctx.beginPath();
-          ctx.roundRect(b.lx, b.ly, b.pillW, b.pillH, 5);
+          ctx.roundRect(b.lx, b.ly, b.pillW, b.pillH, 7);
           ctx.fill();
 
           ctx.globalAlpha = 1.0;
           ctx.strokeStyle = b.colorHex;
-          ctx.lineWidth = 1.8;
+          ctx.lineWidth = 2.0;
           ctx.stroke();
 
           ctx.fillStyle = '#ffffff';
@@ -2584,6 +2605,9 @@
 
       if (showPois && state.ui.showPoiOnElev && state.pois.length > 0) {
         const elevDotR = 4.5 * Math.min(1.6, Math.max(0.7, poiScale));
+        const poiChartFontSize = isPortrait
+          ? Math.max(18, Math.round(W * 0.017))
+          : Math.max(12, Math.round(H * 0.0135));
         for (const poi of state.pois) {
           for (const m of poi.trackMatches) {
             const found = states.find((s) => s.slot === m.slot);
@@ -2615,11 +2639,11 @@
             if (showPoiLabels) {
               const lbl = (poi.name || '').trim().slice(0, 14);
               if (lbl) {
-                ctx.font = `700 ${Math.max(9, Math.round(unitSize * 0.0062))}px Inter, system-ui, sans-serif`;
+                ctx.font = `700 ${poiChartFontSize}px Inter, system-ui, sans-serif`;
                 ctx.fillStyle = '#e2e8f0';
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'bottom';
-                ctx.fillText(lbl, px, plotY0 - 2);
+                ctx.fillText(lbl, px, plotY0 - 3);
               }
             }
             ctx.restore();
@@ -2627,13 +2651,15 @@
         }
       }
 
-      ctx.fillStyle = '#94a8a0';
-      ctx.textAlign = 'center';
+      ctx.font = `700 ${axisFontSize}px Inter, system-ui, sans-serif`;
+      ctx.fillStyle = '#cbd5e1';
       ctx.textBaseline = 'top';
       for (let k = 0; k <= 4; k++) {
         const frac = k / 4;
         const kmVal = frac * state.globalMaxKm;
-        ctx.fillText(`${kmVal.toFixed(state.globalMaxKm >= 20 ? 0 : 1)} km`, kmToX(kmVal), plotY1 + 6);
+        const tickX = kmToX(kmVal);
+        ctx.textAlign = k === 4 ? 'right' : 'center';
+        ctx.fillText(`${kmVal.toFixed(state.globalMaxKm >= 20 ? 0 : 1)} km`, tickX, plotY1 + 8);
       }
 
       ctx.restore();
