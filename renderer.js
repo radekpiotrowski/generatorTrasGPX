@@ -25,6 +25,7 @@
   const mapCacheCanvas = document.createElement('canvas');
   const mapCacheCtx = mapCacheCanvas.getContext('2d');
   let mapCacheKey = '';
+  let summaryPlaceCache = { key: '', value: null };
 
   const photoBlurCanvas = document.createElement('canvas');
   const photoBlurCtx = photoBlurCanvas.getContext('2d');
@@ -41,6 +42,7 @@
 
   function invalidateMapCache() {
     mapCacheKey = '';
+    summaryPlaceCache = { key: '', value: null };
   }
 
   function setActiveRequestedStyle(styleKey) {
@@ -1590,22 +1592,40 @@
     }
 
     const box = {
-      x0: cand.x0 - 12,
-      x1: cand.x1 + 12,
-      y0: cand.y0 - 12,
-      y1: cand.y1 + 12
+      x0: cand.x0 - 14,
+      x1: cand.x1 + 14,
+      y0: cand.y0 - 14,
+      y1: cand.y1 + 14
     };
 
+    const safeMinX = 22;
+    const safeMaxX = mapW - 22;
+    const safeMinY = mapY + 22;
+    const safeMaxY = mapY + mapH - 28;
+
+    let outOfBoundsPenalty = 0;
     let trackHits = 0;
     const active = state.getActiveSlots();
+
     for (const s of active) {
       const pts = s.track.pts;
       let prev = toScreen(pts[0].wx, pts[0].wy);
+
+      const checkBounds = (pt) => {
+        if (pt.x < safeMinX) outOfBoundsPenalty += 12000 + (safeMinX - pt.x) * 450;
+        else if (pt.x > safeMaxX) outOfBoundsPenalty += 12000 + (pt.x - safeMaxX) * 450;
+        if (pt.y < safeMinY) outOfBoundsPenalty += 12000 + (safeMinY - pt.y) * 450;
+        else if (pt.y > safeMaxY) outOfBoundsPenalty += 12000 + (pt.y - safeMaxY) * 450;
+      };
+
+      checkBounds(prev);
       if (prev.x >= box.x0 && prev.x <= box.x1 && prev.y >= box.y0 && prev.y <= box.y1) {
         trackHits++;
       }
+
       for (let i = 1; i < pts.length; i++) {
         const cur = toScreen(pts[i].wx, pts[i].wy);
+        checkBounds(cur);
         if (
           Math.max(prev.x, cur.x) >= box.x0 &&
           Math.min(prev.x, cur.x) <= box.x1 &&
@@ -1637,13 +1657,31 @@
       }
     }
 
-    return { uiPenalty, trackHits, score: uiPenalty + trackHits * 100 };
+    return {
+      uiPenalty,
+      outOfBoundsPenalty,
+      trackHits,
+      score: uiPenalty + outOfBoundsPenalty + trackHits * 100
+    };
   }
 
-  function computeSummaryPlacement(state, vp, layout, isStaticPhoto) {
-    const { W, H, unitSize, isPortrait, mapY, mapW, mapH, showLegend } = vp;
+  function computeSummaryPlacement(state, vp, layout, isStaticPhoto, summaryData) {
+    const { W, H, unitSize, isPortrait, mapY, mapW, mapH, showElev, showLegend } = vp;
     const { cardW, cardH } = layout;
     const active = state.getActiveSlots();
+
+    const trackSig = active
+      .map((s) => `${s.track.totalKm.toFixed(3)}|${s.track.pts.length}|${s.track.pts[0].wx.toFixed(5)}`)
+      .join(';');
+    const poiSig = state.ui.showPoi
+      ? state.pois.map((p) => `${p.wx.toFixed(5)},${p.wy.toFixed(5)}`).join(';')
+      : '';
+    const placeKey = `${W}x${H}|${isStaticPhoto}|${state.currentMapStyle}|${showElev}|${showLegend}|${summaryData.title}|${summaryData.items.length}|${overviewCam.wx.toFixed(6)},${overviewCam.wy.toFixed(6)},${overviewCam.z.toFixed(4)}|${trackSig}|${poiSig}`;
+
+    if (summaryPlaceCache.key === placeKey && summaryPlaceCache.value) {
+      return summaryPlaceCache.value;
+    }
+
     const edgePad = Math.max(12, Math.round(unitSize * 0.012));
     const bottomSafe = isStaticPhoto ? 8 : 24;
 
@@ -1704,34 +1742,118 @@
       }
     }
 
-    if (isStaticPhoto || (best.trackHits === 0 && best.uiPenalty === 0)) {
-      return { x: best.x, y: best.y, camOffset: null };
-    }
+    let result;
+    if (isStaticPhoto || (best.trackHits === 0 && best.uiPenalty === 0 && best.outOfBoundsPenalty === 0)) {
+      result = { x: best.x, y: best.y, camOffset: null };
+    } else {
+      let minWx = Infinity, maxWx = -Infinity, minWy = Infinity, maxWy = -Infinity;
+      for (const s of active) {
+        for (const p of s.track.pts) {
+          if (p.wx < minWx) minWx = p.wx;
+          if (p.wx > maxWx) maxWx = p.wx;
+          if (p.wy < minWy) minWy = p.wy;
+          if (p.wy > maxWy) maxWy = p.wy;
+        }
+      }
+      const spanX = Math.max(1e-5, maxWx - minWx);
+      const spanY = Math.max(1e-5, maxWy - minWy);
+      const midWx = (minWx + maxWx) / 2;
+      const midWy = (minWy + maxWy) / 2;
 
-    const baseScale = Math.pow(2, baseCam.z) * 256;
-    let bestAdjusted = null;
-
-    for (const c of candidates) {
-      const shiftPxX = c.dirX * Math.min(mapW * 0.18, cardW * 0.45);
-      const shiftPxY = c.dirY * Math.min(mapH * 0.22, cardH * 0.72);
-      const camOffset = {
-        dWx: shiftPxX / baseScale,
-        dWy: shiftPxY / baseScale,
-        dz: -0.26
+      const fitAreaCam = (area) => {
+        const aw = area.x1 - area.x0;
+        const ah = area.y1 - area.y0;
+        if (aw < 140 || ah < 140) return null;
+        const zx = Math.log2((aw * 0.90) / (spanX * 256));
+        const zy = Math.log2((ah * 0.88) / (spanY * 256));
+        const z = Math.min(overviewCam.z, Math.max(2, Math.min(zx, zy)));
+        const pxScale = Math.pow(2, z) * 256;
+        const safeCx = (area.x0 + area.x1) / 2;
+        const safeCy = (area.y0 + area.y1) / 2;
+        const wx = midWx - (safeCx - mapW / 2) / pxScale;
+        const wy = midWy - (safeCy - (mapY + mapH / 2)) / pxScale;
+        return {
+          dWx: wx - overviewCam.wx,
+          dWy: wy - overviewCam.wy,
+          dz: z - overviewCam.z
+        };
       };
-      const adjCam = getCameraAtTime(1, camOffset, 1, false);
-      const rect = { x0: c.x, x1: c.x + cardW, y0: c.y, y1: c.y + cardH };
-      const res = evaluateSummaryCandidate(rect, adjCam, state, vp, uiObstacles);
-      if (!bestAdjusted || res.score < bestAdjusted.score) {
-        bestAdjusted = { x: c.x, y: c.y, camOffset, score: res.score };
+
+      const safeTop = mapY + 26;
+      const safeBottom = mapY + mapH - 32;
+      const safeLeft = 26;
+      const safeRight = mapW - 26;
+      const cardGap = 24;
+      const baseScale = Math.pow(2, baseCam.z) * 256;
+
+      let bestAdjusted = null;
+
+      const testCamOffset = (c, camOffset) => {
+        if (!camOffset) return;
+        const adjCam = getCameraAtTime(1, camOffset, 1, false);
+        const rect = { x0: c.x, x1: c.x + cardW, y0: c.y, y1: c.y + cardH };
+        const res = evaluateSummaryCandidate(rect, adjCam, state, vp, uiObstacles);
+        const zoomLossPenalty = Math.max(0, overviewCam.z - adjCam.z) * 40;
+        const totalScore = res.score + zoomLossPenalty;
+        if (!bestAdjusted || totalScore < bestAdjusted.totalScore) {
+          bestAdjusted = { x: c.x, y: c.y, camOffset, score: res.score, totalScore };
+        }
+      };
+
+      for (const c of candidates) {
+        // 1. Przesunięcie poziome: wolna przestrzeń obok plakietki (bez ucinania trasy w pionie)
+        if (c.dirX === -1) {
+          testCamOffset(c, fitAreaCam({
+            x0: c.x + cardW + cardGap,
+            x1: safeRight,
+            y0: safeTop,
+            y1: safeBottom
+          }));
+        } else if (c.dirX === 1) {
+          testCamOffset(c, fitAreaCam({
+            x0: safeLeft,
+            x1: c.x - cardGap,
+            y0: safeTop,
+            y1: safeBottom
+          }));
+        }
+
+        // 2. Przesunięcie pionowe: wolna przestrzeń pod lub nad plakietką
+        if (c.dirY === -1) {
+          testCamOffset(c, fitAreaCam({
+            x0: safeLeft,
+            x1: safeRight,
+            y0: c.y + cardH + cardGap,
+            y1: safeBottom
+          }));
+        } else if (c.dirY === 1) {
+          testCamOffset(c, fitAreaCam({
+            x0: safeLeft,
+            x1: safeRight,
+            y0: safeTop,
+            y1: c.y - cardGap
+          }));
+        }
+
+        // 3. Rezerwowo lekkie oddalenie kamery, gdyby trasa zajmowała naraz całą szerokość i wysokość
+        for (const dz of [-0.35, -0.60]) {
+          testCamOffset(c, {
+            dWx: (c.dirX * Math.min(mapW * 0.14, cardW * 0.35)) / baseScale,
+            dWy: (c.dirY * Math.min(mapH * 0.10, cardH * 0.35)) / baseScale,
+            dz
+          });
+        }
+      }
+
+      if (bestAdjusted && bestAdjusted.score < best.score) {
+        result = { x: bestAdjusted.x, y: bestAdjusted.y, camOffset: bestAdjusted.camOffset };
+      } else {
+        result = { x: best.x, y: best.y, camOffset: null };
       }
     }
 
-    if (bestAdjusted && bestAdjusted.score < best.score) {
-      return { x: bestAdjusted.x, y: bestAdjusted.y, camOffset: bestAdjusted.camOffset };
-    }
-
-    return { x: best.x, y: best.y, camOffset: null };
+    summaryPlaceCache = { key: placeKey, value: result };
+    return result;
   }
 
   function drawSummaryCard(state, vp, summaryData, layout, x, y, alpha, isStaticPhoto) {
@@ -2055,7 +2177,7 @@
       }
       camAdjustT = Math.max(0, Math.min(1, (ridePhaseT - 0.78) / 0.22));
       summaryLayout = getSummaryCardLayout(vp, summaryData);
-      summaryPlace = computeSummaryPlacement(state, vp, summaryLayout, isCustomPhoto);
+      summaryPlace = computeSummaryPlacement(state, vp, summaryLayout, isCustomPhoto, summaryData);
     } else {
       const globalT = Math.min(1, elapsedMs / dur);
       rideStartMs = dur * 0.08;
@@ -2658,7 +2780,7 @@
         const frac = k / 4;
         const kmVal = frac * state.globalMaxKm;
         const tickX = kmToX(kmVal);
-        ctx.textAlign = k === 4 ? 'right' : 'center';
+        ctx.textAlign = k === 0 ? 'left' : (k === 4 ? 'right' : 'center');
         ctx.fillText(`${kmVal.toFixed(state.globalMaxKm >= 20 ? 0 : 1)} km`, tickX, plotY1 + 8);
       }
 
