@@ -1083,6 +1083,7 @@
   }
 
   function drawMovingDot(bx, by, unitSize, colorObj, alpha, pulsePhase) {
+    if (alpha <= 0.01) return;
     const r = unitSize * 0.0088;
     const half = dotLayer.width / 2;
 
@@ -1117,12 +1118,13 @@
     ctx.restore();
   }
 
-  function drawFloatingPill(x, y, offsetY, unitSize, mapY, mapW, mapH, borderColor, text, isSubtle = false, preferBelow = false) {
+  function drawFloatingPill(x, y, offsetY, unitSize, mapY, mapW, mapH, borderColor, text, isSubtle = false, preferBelow = false, alpha = 1) {
     const clean = (text || '').trim();
-    if (!clean) return;
+    if (!clean || alpha <= 0.01) return;
     const fontSize = Math.max(11, Math.round(unitSize * (isSubtle ? 0.0076 : 0.0082)));
 
     ctx.save();
+    ctx.globalAlpha = alpha;
     ctx.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
 
     let shown = clean;
@@ -2321,6 +2323,10 @@
       activeDayIdx = states[states.length - 1].st.status === 'finished' ? states.length - 1 : 0;
     }
 
+    const hideWaitingTracks = !multiDay && active.length >= 2 &&
+      (state.useClockLabels === 'epoch' || state.useClockLabels === 'timeOfDay');
+    const startAlphaByIdx = new Array(states.length).fill(1);
+
     const photoCoordPills = [];
     const pinObstacles = [];
     const pinRad = unitSize * 0.0085 + 2;
@@ -2367,6 +2373,7 @@
         const trackStartElapsedMs = rideStartMs + startFrac * rideWindowMs;
         const msSinceStart = Math.max(0, elapsedMs - trackStartElapsedMs);
         const startAlpha = st.status === 'finished' ? 1 : easeOutCubic(msSinceStart / startFadeDur);
+        startAlphaByIdx[idx] = startAlpha;
 
         const startSp = worldToScreen(trk.pts[0].wx, trk.pts[0].wy);
         const startLabel = (!multiDay || idx === 0) ? 'S' : null;
@@ -2388,6 +2395,8 @@
             fadeAlpha: startAlpha
           });
         }
+      } else if (hideWaitingTracks) {
+        startAlphaByIdx[idx] = 0;
       }
 
       if (!trk.isLoop && st.status === 'finished') {
@@ -2478,16 +2487,20 @@
 
     states.forEach(({ slot, st }, idx) => {
       if (multiDay && idx !== activeDayIdx) return;
+      if (hideWaitingTracks && st.status === 'waiting') return;
       if (st.status === 'finished' && !slot.track.isLoop) return;
       const dotSp = worldToScreen(st.wx, st.wy);
-      const alpha = getDotAlpha(st.progress, st.status);
+      const fadeAlpha = hideWaitingTracks ? startAlphaByIdx[idx] : 1;
+      const alpha = getDotAlpha(st.progress, st.status) * fadeAlpha;
       drawMovingDot(dotSp.x, dotSp.y, unitSize, slot.color, alpha, pulsePhase);
     });
     states.forEach(({ slot, st }, idx) => {
       if (multiDay && idx !== activeDayIdx) return;
+      if (hideWaitingTracks && st.status === 'waiting') return;
       if (st.status === 'finished') return;
       const dotSp = worldToScreen(st.wx, st.wy);
-      drawFloatingPill(dotSp.x, dotSp.y, unitSize * 0.014, unitSize, mapY, mapW, mapH, slot.color.hex, slot.track.name, false);
+      const fadeAlpha = hideWaitingTracks ? startAlphaByIdx[idx] : 1;
+      drawFloatingPill(dotSp.x, dotSp.y, unitSize * 0.014, unitSize, mapY, mapW, mapH, slot.color.hex, slot.track.name, false, false, fadeAlpha);
     });
 
     if (!isCustomPhoto && provider) {
