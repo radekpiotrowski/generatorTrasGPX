@@ -223,6 +223,7 @@
       trackScale: 1
     },
     pois: [],
+    editingPoiId: null,
     isPaused: false,
     globalMaxKm: 1,
     globalHasElevation: false,
@@ -433,6 +434,19 @@
     updateTimelineUI(dur, dur);
     Renderer.renderFrame(dur, appState);
   });
+
+  function syncAutoSummaryName() {
+    if (summaryNameEditedByUser) return;
+    const active = getActiveSlots();
+    if (active.length === 0) {
+      inSummaryName.value = '';
+    } else if (active.length >= 2 && !isMultiDayActive()) {
+      inSummaryName.value = '';
+    } else {
+      inSummaryName.value = active[0].track.name || '';
+    }
+    appState.ui.summaryName = inSummaryName.value;
+  }
 
   function syncUiFlagsToState() {
     appState.ui.useGpxPace = inUseGpxPace.checked;
@@ -1540,6 +1554,7 @@
 
   function setPickMode(mode) {
     mapPickMode = mode;
+    appState.editingPoiId = typeof mode === 'number' ? mode : null;
     canvas.style.cursor = mode ? 'crosshair' : 'default';
     renderPoisUI();
     if (mode === 'add') {
@@ -1674,9 +1689,8 @@
       nameInp.addEventListener('input', () => {
         trk.name = nameInp.value;
         const firstActive = getActiveSlots()[0];
-        if (!summaryNameEditedByUser && firstActive === slot) {
-          inSummaryName.value = trk.name;
-          appState.ui.summaryName = trk.name;
+        if (firstActive === slot) {
+          syncAutoSummaryName();
         }
       });
 
@@ -1967,12 +1981,8 @@
       return;
     }
 
-    if (!summaryNameEditedByUser) {
-      inSummaryName.value = active[0].track.name || '';
-      appState.ui.summaryName = inSummaryName.value;
-    }
-
     updateMultiDayAndTimeSyncUI();
+    syncAutoSummaryName();
     updateResetBtnState();
     dropZone.classList.remove('empty-stage');
     dropOverlay.classList.add('hidden');
@@ -2263,6 +2273,7 @@
     savedMultiDayPref = inMultiDay.checked;
     savePrefs();
     updateMultiDayAndTimeSyncUI();
+    syncAutoSummaryName();
     if (active.length) {
       recomputeGlobalTimeline();
       startAnimation();
