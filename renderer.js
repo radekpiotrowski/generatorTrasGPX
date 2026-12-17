@@ -1162,15 +1162,32 @@
     ctx.restore();
   }
 
-  function drawPoiMarker(x, y, unitSize, poi, poiScale = 1) {
-    const r = unitSize * 0.0082 * poiScale;
+  function drawPoiMarker(x, y, unitSize, poi, poiScale = 1, isEditing = false, editPhase = 0) {
+    const pulse = isEditing ? (0.5 - 0.5 * Math.cos(editPhase * Math.PI * 2)) : 0;
+    const effScale = isEditing ? poiScale * (1.42 + 0.24 * pulse) : poiScale;
+    const r = unitSize * 0.0082 * effScale;
     const hex = poi.color.hex;
     const outline = poi.color.key === 'white' ? '#111827' : '#ffffff';
+
+    if (isEditing) {
+      const ringY = poi.icon === 'pin' ? (y - r * 1.2) : (poi.icon === 'flag' ? (y - r * 1.35) : y);
+      const ringR = r * (1.75 + 0.55 * pulse);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, ringY, ringR, 0, Math.PI * 2);
+      ctx.fillStyle = `${hex}2e`;
+      ctx.fill();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = 2.6;
+      ctx.globalAlpha = 0.92 - 0.38 * pulse;
+      ctx.stroke();
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.fillStyle = hex;
     ctx.strokeStyle = outline;
-    ctx.lineWidth = Math.max(1.5, 2 * Math.sqrt(poiScale));
+    ctx.lineWidth = Math.max(1.5, 2 * Math.sqrt(effScale));
 
     if (poi.icon === 'diamond') {
       ctx.beginPath();
@@ -1195,7 +1212,7 @@
       ctx.fill();
     } else if (poi.icon === 'flag') {
       ctx.strokeStyle = outline;
-      ctx.lineWidth = Math.max(1.6, 2.4 * Math.sqrt(poiScale));
+      ctx.lineWidth = Math.max(1.6, 2.4 * Math.sqrt(effScale));
       ctx.beginPath();
       ctx.moveTo(x, y + r * 0.4);
       ctx.lineTo(x, y - r * 2.1);
@@ -1208,16 +1225,16 @@
       ctx.lineTo(x, y - r * 0.9);
       ctx.closePath();
       ctx.fill();
-      ctx.lineWidth = Math.max(1.2, 1.4 * Math.sqrt(poiScale));
+      ctx.lineWidth = Math.max(1.2, 1.4 * Math.sqrt(effScale));
       ctx.stroke();
     } else if (poi.icon === 'target') {
       ctx.beginPath();
       ctx.arc(x, y, r * 1.05, 0, Math.PI * 2);
       ctx.strokeStyle = hex;
-      ctx.lineWidth = Math.max(1.6, 2.4 * Math.sqrt(poiScale));
+      ctx.lineWidth = Math.max(1.6, 2.4 * Math.sqrt(effScale));
       ctx.stroke();
       ctx.strokeStyle = outline;
-      ctx.lineWidth = Math.max(1.2, 1.4 * Math.sqrt(poiScale));
+      ctx.lineWidth = Math.max(1.2, 1.4 * Math.sqrt(effScale));
       ctx.beginPath();
       ctx.moveTo(x - r * 1.4, y); ctx.lineTo(x - r * 0.5, y);
       ctx.moveTo(x + r * 0.5, y); ctx.lineTo(x + r * 1.4, y);
@@ -1236,6 +1253,7 @@
     }
 
     ctx.restore();
+    return effScale;
   }
 
   function getHMaxMetrics(fx, fy, rawEle, unitSize, py0, W, padR, isPortrait, H) {
@@ -1301,9 +1319,11 @@
     ctx.restore();
   }
 
-  function drawPin(x, y, unitSize, colorHex, label) {
+  function drawPin(x, y, unitSize, colorHex, label, alpha = 1) {
+    if (alpha <= 0.01) return;
     const r = label ? unitSize * 0.0085 : unitSize * 0.0065;
     ctx.save();
+    ctx.globalAlpha = alpha;
     ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
     ctx.beginPath();
     ctx.arc(x, y, r + 2.2, 0, Math.PI * 2);
@@ -1438,7 +1458,6 @@
     const active = state.getActiveSlots();
     if (!active.length || !state.ui.showSummary) return null;
 
-    const multiDay = state.isMultiDayActive();
     const t = state.tr();
 
     let totalKm = 0;
@@ -1447,24 +1466,15 @@
     let hasEle = false;
     let hasRealTime = true;
 
-    if (multiDay || active.length === 1) {
-      for (const s of active) {
-        const trk = s.track;
-        totalKm += trk.totalKm;
-        if (trk.hasEle) {
-          totalGain += trk.gain;
-          hasEle = true;
-        }
-        totalDurMs += trk.durationMs;
-        if (!trk.hasRealTime) hasRealTime = false;
+    for (const s of active) {
+      const trk = s.track;
+      totalKm += trk.totalKm;
+      if (trk.hasEle) {
+        totalGain += trk.gain;
+        hasEle = true;
       }
-    } else {
-      const trk = active[0].track;
-      totalKm = trk.totalKm;
-      hasEle = trk.hasEle;
-      totalGain = trk.hasEle ? trk.gain : 0;
-      totalDurMs = trk.durationMs;
-      hasRealTime = trk.hasRealTime;
+      totalDurMs += trk.durationMs;
+      if (!trk.hasRealTime) hasRealTime = false;
     }
 
     const items = [];
@@ -2315,6 +2325,7 @@
     const pinObstacles = [];
     const pinRad = unitSize * 0.0085 + 2;
     const coordFadeMs = 420;
+    const startFadeDur = Math.min(450, Math.max(150, dur * 0.12));
 
     states.forEach(({ slot, st }, idx) => {
       const trk = slot.track;
@@ -2349,10 +2360,17 @@
         ctx.restore();
       }
 
-      if (!multiDay || idx === 0 || st.progress > 0) {
+      if (st.progress > 0) {
+        const startFrac = state.globalSpanMs > 0
+          ? Math.max(0, Math.min(1, (trk.simStartMs - state.globalStartMs) / state.globalSpanMs))
+          : 0;
+        const trackStartElapsedMs = rideStartMs + startFrac * rideWindowMs;
+        const msSinceStart = Math.max(0, elapsedMs - trackStartElapsedMs);
+        const startAlpha = st.status === 'finished' ? 1 : easeOutCubic(msSinceStart / startFadeDur);
+
         const startSp = worldToScreen(trk.pts[0].wx, trk.pts[0].wy);
         const startLabel = (!multiDay || idx === 0) ? 'S' : null;
-        drawPin(startSp.x, startSp.y, unitSize, col.hex, startLabel);
+        drawPin(startSp.x, startSp.y, unitSize, col.hex, startLabel, startAlpha);
         pinObstacles.push({
           x0: startSp.x - pinRad,
           x1: startSp.x + pinRad,
@@ -2367,7 +2385,7 @@
             colorHex: col.hex,
             lines: formatDMSLines(p0.lat, p0.lon),
             isStart: true,
-            fadeAlpha: easeOutCubic(elapsedMs / coordFadeMs)
+            fadeAlpha: startAlpha
           });
         }
       }
@@ -2376,7 +2394,7 @@
         const lastPt = trk.pts[trk.pts.length - 1];
         const endSp = worldToScreen(lastPt.wx, lastPt.wy);
         const endLabel = (!multiDay || idx === states.length - 1) ? 'M' : null;
-        drawPin(endSp.x, endSp.y, unitSize, col.hex, endLabel);
+        drawPin(endSp.x, endSp.y, unitSize, col.hex, endLabel, 1);
         pinObstacles.push({
           x0: endSp.x - pinRad,
           x1: endSp.x + pinRad,
@@ -2404,13 +2422,20 @@
     const showPois = state.ui.showPoi;
     const showPoiLabels = state.ui.showPoiLabels;
     const poiScale = state.ui.poiScale;
+    const editingPoiId = state.editingPoiId ?? null;
     if (showPois && state.pois.length > 0) {
-      for (const poi of state.pois) {
+      const editPhase = editingPoiId !== null ? (performance.now() % 1000) / 1000 : 0;
+      const orderedPois = editingPoiId !== null
+        ? [...state.pois.filter((p) => p.id !== editingPoiId), ...state.pois.filter((p) => p.id === editingPoiId)]
+        : state.pois;
+
+      for (const poi of orderedPois) {
+        const isEditing = poi.id === editingPoiId;
         const psp = worldToScreen(poi.wx, poi.wy);
-        drawPoiMarker(psp.x, psp.y, unitSize, poi, poiScale);
+        const usedScale = drawPoiMarker(psp.x, psp.y, unitSize, poi, poiScale, isEditing, editPhase);
         if (showPoiLabels) {
           const baseOff = (poi.icon === 'pin' || poi.icon === 'flag') ? unitSize * 0.022 : unitSize * 0.013;
-          drawFloatingPill(psp.x, psp.y, baseOff * poiScale, unitSize, mapY, mapW, mapH, poi.color.hex, poi.name, true);
+          drawFloatingPill(psp.x, psp.y, baseOff * usedScale, unitSize, mapY, mapW, mapH, poi.color.hex, poi.name, true);
         }
       }
     }
@@ -2453,13 +2478,14 @@
 
     states.forEach(({ slot, st }, idx) => {
       if (multiDay && idx !== activeDayIdx) return;
+      if (st.status === 'finished' && !slot.track.isLoop) return;
       const dotSp = worldToScreen(st.wx, st.wy);
       const alpha = getDotAlpha(st.progress, st.status);
       drawMovingDot(dotSp.x, dotSp.y, unitSize, slot.color, alpha, pulsePhase);
     });
     states.forEach(({ slot, st }, idx) => {
       if (multiDay && idx !== activeDayIdx) return;
-      if ((multiDay && idx === states.length - 1 && st.status === 'finished') || (states.length === 1 && st.status === 'finished')) return;
+      if (st.status === 'finished') return;
       const dotSp = worldToScreen(st.wx, st.wy);
       drawFloatingPill(dotSp.x, dotSp.y, unitSize * 0.014, unitSize, mapY, mapW, mapH, slot.color.hex, slot.track.name, false);
     });
