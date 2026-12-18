@@ -331,7 +331,7 @@
           <div class="photo-toolbar" id="photoToolbar" hidden>
             <div class="photo-toolbar-actions">
               <button type="button" class="action compact-btn" id="photoChangeBtn" data-i18n="btnPhotoChange">🖼 Change photo</button>
-              <button type="button" class="action compact-btn" id="photoCropBtn" data-i18n="btnPhotoCrop">✂ Adjust frame &amp; track</button>
+              <button type="button" class="action compact-btn" id="photoCropBtn" data-i18n="btnPhotoCrop">✂ Adjust frame, track &amp; summary</button>
               <button type="button" class="action compact-btn photo-del-btn" id="photoRemoveBtn" data-i18n-title="tipPhotoRemove" title="Remove custom photo">×</button>
             </div>
             <label class="field photo-dim-field">
@@ -424,16 +424,17 @@
     <div class="help-popover-content" id="helpPopoverContent"></div>
   </div>
 
-  <!-- MODAL DOPASOWANIA ZDJĘCIA I POZYCJI TRASY -->
+  <!-- MODAL DOPASOWANIA ZDJĘCIA, TRASY I PODSUMOWANIA -->
   <div class="photo-modal-backdrop" id="photoEditorBackdrop" hidden>
     <div class="photo-modal" id="photoEditorModal" role="dialog" aria-modal="true" aria-labelledby="photoEditorTitle">
       <div class="photo-modal-head">
-        <h2 id="photoEditorTitle" data-i18n="photoModalTitle">Adjust photo &amp; track</h2>
+        <h2 id="photoEditorTitle" data-i18n="photoModalTitle">Adjust photo, track &amp; summary</h2>
         <button type="button" class="faq-close-btn" id="photoModalCloseBtn" aria-label="Close">×</button>
       </div>
       <div class="photo-editor-tabs" role="tablist">
         <button type="button" class="photo-tab-btn active" data-ed-tab="photo" data-i18n="photoTabImage">🖼 Adjust photo</button>
         <button type="button" class="photo-tab-btn" data-ed-tab="track" data-i18n="photoTabTrack">〰 Move GPX track</button>
+        <button type="button" class="photo-tab-btn" data-ed-tab="summary" data-i18n="photoTabSummary">📊 Move summary</button>
       </div>
       <div class="photo-modal-stage" id="photoEditorStage">
         <canvas id="photoEditorCanvas"></canvas>
@@ -468,6 +469,11 @@
               <span id="photoTrackScaleVal" style="color: var(--text); font-weight: 700; min-width: 40px;">100%</span>
             </label>
             <button type="button" class="action compact-btn" id="photoResetTrackBtn" data-i18n="btnTrackReset">Center track</button>
+          </div>
+        </div>
+        <div class="photo-tab-panel" id="photoTabPanelSummary" hidden>
+          <div class="photo-sliders-row">
+            <button type="button" class="action compact-btn" id="photoResetSummaryBtn" data-i18n="btnSummaryReset">Auto position</button>
           </div>
         </div>
       </div>
