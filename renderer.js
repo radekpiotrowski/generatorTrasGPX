@@ -26,6 +26,7 @@
   const mapCacheCtx = mapCacheCanvas.getContext('2d');
   let mapCacheKey = '';
   let summaryPlaceCache = { key: '', value: null };
+  let lastSummaryHitRect = null;
 
   const photoBlurCanvas = document.createElement('canvas');
   const photoBlurCtx = photoBlurCanvas.getContext('2d');
@@ -1445,16 +1446,16 @@
     };
   }
 
-  function drawWatermark(W, H, unitSize, isPortrait, mapY, mapH) {
+  function drawWatermark(W, H, unitSize, isPortrait, mapY, mapH, targetCtx = ctx) {
     const { wm, wmX, wmY } = getWatermarkRect(W, H, unitSize, isPortrait, mapY, mapH);
-    ctx.save();
-    ctx.globalAlpha = 0.65;
-    ctx.drawImage(wm, wmX, wmY);
-    ctx.restore();
+    targetCtx.save();
+    targetCtx.globalAlpha = 0.65;
+    targetCtx.drawImage(wm, wmX, wmY);
+    targetCtx.restore();
   }
 
   /* =========================================================
-     PLAKIETKA KOŃCOWA (PODSUMOWANIE) + BEZKOLIZYJNE USTAWIENIE
+     PLAKIETKA KOŃCOWA (PODSUMOWANIE) + POZYCJA RĘCZNA
      ========================================================= */
   function getSummaryStats(state) {
     const active = state.getActiveSlots();
@@ -1590,6 +1591,55 @@
     };
   }
 
+  function resolveManualSummaryPos(vp, layout, normPos) {
+    const { W, H, unitSize, isPortrait, mapY, mapW, mapH } = vp;
+    const { cardW, cardH } = layout;
+    const edgePad = Math.max(12, Math.round(unitSize * 0.012));
+    const minX = edgePad;
+    const maxX = Math.max(minX, mapW - cardW - edgePad);
+    const minY = mapY + edgePad;
+    const maxY = Math.max(minY, mapY + mapH - cardH - edgePad);
+
+    let x = Math.round(minX + Math.max(0, Math.min(1, normPos.x)) * (maxX - minX));
+    let y = Math.round(minY + Math.max(0, Math.min(1, normPos.y)) * (maxY - minY));
+
+    const wmInfo = getWatermarkRect(W, H, unitSize, isPortrait, mapY, mapH);
+    const wmGap = 10;
+    if (x < wmInfo.rect.x1 + wmGap && y + cardH > wmInfo.rect.y0 - wmGap) {
+      y = Math.max(minY, wmInfo.rect.y0 - cardH - wmGap);
+    }
+
+    return { x, y };
+  }
+
+  function clampSummaryPixelPos(state, targetX, targetY) {
+    const summaryData = getSummaryStats(state);
+    if (!summaryData) return null;
+    const vp = getMapViewport(state);
+    const layout = getSummaryCardLayout(vp, summaryData);
+    const { W, H, unitSize, isPortrait, mapY, mapW, mapH } = vp;
+    const { cardW, cardH } = layout;
+
+    const edgePad = Math.max(12, Math.round(unitSize * 0.012));
+    const minX = edgePad;
+    const maxX = Math.max(minX, mapW - cardW - edgePad);
+    const minY = mapY + edgePad;
+    const maxY = Math.max(minY, mapY + mapH - cardH - edgePad);
+
+    const x = Math.max(minX, Math.min(maxX, targetX));
+    let y = Math.max(minY, Math.min(maxY, targetY));
+
+    const wmInfo = getWatermarkRect(W, H, unitSize, isPortrait, mapY, mapH);
+    const wmGap = 10;
+    if (x < wmInfo.rect.x1 + wmGap && y + cardH > wmInfo.rect.y0 - wmGap) {
+      y = Math.max(minY, wmInfo.rect.y0 - cardH - wmGap);
+    }
+
+    const normX = maxX > minX ? (x - minX) / (maxX - minX) : 0;
+    const normY = maxY > minY ? (y - minY) / (maxY - minY) : 0;
+    return { normX, normY, x, y, cardW, cardH };
+  }
+
   function evaluateSummaryCandidate(cand, cam, state, vp, uiObstacles) {
     const { mapY, mapW, mapH } = vp;
     const pxScale = Math.pow(2, cam.z) * 256;
@@ -1682,16 +1732,27 @@
     const { cardW, cardH } = layout;
     const active = state.getActiveSlots();
 
+    const sPos = isStaticPhoto && state.customPhoto?.summaryPos
+      ? `${state.customPhoto.summaryPos.x.toFixed(4)},${state.customPhoto.summaryPos.y.toFixed(4)}`
+      : 'auto';
+
     const trackSig = active
       .map((s) => `${s.track.totalKm.toFixed(3)}|${s.track.pts.length}|${s.track.pts[0].wx.toFixed(5)}`)
       .join(';');
     const poiSig = state.ui.showPoi
       ? state.pois.map((p) => `${p.wx.toFixed(5)},${p.wy.toFixed(5)}`).join(';')
       : '';
-    const placeKey = `${W}x${H}|${isStaticPhoto}|${state.currentMapStyle}|${showElev}|${showLegend}|${summaryData.title}|${summaryData.items.length}|${overviewCam.wx.toFixed(6)},${overviewCam.wy.toFixed(6)},${overviewCam.z.toFixed(4)}|${trackSig}|${poiSig}`;
+    const placeKey = `${W}x${H}|${isStaticPhoto}|${sPos}|${state.currentMapStyle}|${showElev}|${showLegend}|${summaryData.title}|${summaryData.items.length}|${overviewCam.wx.toFixed(6)},${overviewCam.wy.toFixed(6)},${overviewCam.z.toFixed(4)}|${trackSig}|${poiSig}`;
 
     if (summaryPlaceCache.key === placeKey && summaryPlaceCache.value) {
       return summaryPlaceCache.value;
+    }
+
+    if (isStaticPhoto && state.customPhoto?.summaryPos) {
+      const resolved = resolveManualSummaryPos(vp, layout, state.customPhoto.summaryPos);
+      const manualResult = { x: resolved.x, y: resolved.y, camOffset: null };
+      summaryPlaceCache = { key: placeKey, value: manualResult };
+      return manualResult;
     }
 
     const edgePad = Math.max(12, Math.round(unitSize * 0.012));
@@ -1868,7 +1929,29 @@
     return result;
   }
 
-  function drawSummaryCard(state, vp, summaryData, layout, x, y, alpha, isStaticPhoto) {
+  function getSummaryPlacementForPhoto(state, photo) {
+    const summaryData = getSummaryStats(state);
+    if (!summaryData) return null;
+    const vp = getMapViewport(state);
+    const layout = getSummaryCardLayout(vp, summaryData);
+    let pos;
+    if (photo && photo.summaryPos) {
+      pos = resolveManualSummaryPos(vp, layout, photo.summaryPos);
+    } else {
+      pos = computeSummaryPlacement(state, vp, layout, true, summaryData);
+    }
+    return {
+      vp,
+      summaryData,
+      layout,
+      x: pos.x,
+      y: pos.y,
+      w: layout.cardW,
+      h: layout.cardH
+    };
+  }
+
+  function drawSummaryCard(state, vp, summaryData, layout, x, y, alpha, isStaticPhoto, targetCtx = ctx) {
     if (alpha <= 0.01) return;
     const provider = !isStaticPhoto ? state.providers[state.currentMapStyle] : null;
     const isDarkMap = isStaticPhoto || !!provider?.darkAttr;
@@ -1881,65 +1964,65 @@
       valueFontSize, unitFontSize, titleOffsetY, sepY, gridTopY
     } = layout;
 
-    ctx.save();
-    ctx.globalAlpha = alpha;
+    targetCtx.save();
+    targetCtx.globalAlpha = alpha;
 
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.36)';
-    ctx.shadowBlur = 22;
-    ctx.shadowOffsetY = 10;
+    targetCtx.shadowColor = 'rgba(0, 0, 0, 0.36)';
+    targetCtx.shadowBlur = 22;
+    targetCtx.shadowOffsetY = 10;
 
-    ctx.fillStyle = isDarkMap ? 'rgba(11, 19, 17, 0.87)' : 'rgba(11, 19, 17, 0.82)';
-    ctx.beginPath();
-    ctx.roundRect(x, drawY, cardW, cardH, 18);
-    ctx.fill();
+    targetCtx.fillStyle = isDarkMap ? 'rgba(11, 19, 17, 0.87)' : 'rgba(11, 19, 17, 0.82)';
+    targetCtx.beginPath();
+    targetCtx.roundRect(x, drawY, cardW, cardH, 18);
+    targetCtx.fill();
 
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetY = 0;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
-    ctx.lineWidth = 1.4;
-    ctx.stroke();
+    targetCtx.shadowBlur = 0;
+    targetCtx.shadowOffsetY = 0;
+    targetCtx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
+    targetCtx.lineWidth = 1.4;
+    targetCtx.stroke();
 
-    const barGrad = ctx.createLinearGradient(x + 18, 0, x + cardW - 18, 0);
+    const barGrad = targetCtx.createLinearGradient(x + 18, 0, x + cardW - 18, 0);
     barGrad.addColorStop(0, '#fb923c');
     barGrad.addColorStop(1, '#ea580c');
-    ctx.strokeStyle = barGrad;
-    ctx.lineWidth = 3.5;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(x + 18, drawY + 1.8);
-    ctx.lineTo(x + cardW - 18, drawY + 1.8);
-    ctx.stroke();
+    targetCtx.strokeStyle = barGrad;
+    targetCtx.lineWidth = 3.5;
+    targetCtx.lineCap = 'round';
+    targetCtx.beginPath();
+    targetCtx.moveTo(x + 18, drawY + 1.8);
+    targetCtx.lineTo(x + cardW - 18, drawY + 1.8);
+    targetCtx.stroke();
 
     const ix = x + padX;
     const iy = drawY + padY;
-    drawGpxAliveIcon(ctx, ix, iy, logoSize);
+    drawGpxAliveIcon(targetCtx, ix, iy, logoSize);
 
-    ctx.font = `800 ${brandFontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
-    ctx.fillStyle = '#cbd5e1';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('GPX Alive', ix + logoSize + Math.round(logoSize * 0.36), iy + logoSize / 2 + 0.5);
+    targetCtx.font = `800 ${brandFontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+    targetCtx.fillStyle = '#cbd5e1';
+    targetCtx.textAlign = 'left';
+    targetCtx.textBaseline = 'middle';
+    targetCtx.fillText('GPX Alive', ix + logoSize + Math.round(logoSize * 0.36), iy + logoSize / 2 + 0.5);
 
     if (summaryData.title) {
-      ctx.font = `800 ${titleFontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+      targetCtx.font = `800 ${titleFontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
       let shownTitle = summaryData.title;
       const maxTitleW = cardW - padX * 2;
-      while (ctx.measureText(shownTitle).width > maxTitleW && shownTitle.length > 3) {
+      while (targetCtx.measureText(shownTitle).width > maxTitleW && shownTitle.length > 3) {
         shownTitle = shownTitle.slice(0, -2) + '…';
       }
-      ctx.fillStyle = '#ffffff';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillText(shownTitle, x + padX, drawY + titleOffsetY);
+      targetCtx.fillStyle = '#ffffff';
+      targetCtx.textAlign = 'left';
+      targetCtx.textBaseline = 'top';
+      targetCtx.fillText(shownTitle, x + padX, drawY + titleOffsetY);
     }
 
     if (summaryData.items.length > 0) {
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(x + padX, drawY + sepY);
-      ctx.lineTo(x + cardW - padX, drawY + sepY);
-      ctx.stroke();
+      targetCtx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+      targetCtx.lineWidth = 1;
+      targetCtx.beginPath();
+      targetCtx.moveTo(x + padX, drawY + sepY);
+      targetCtx.lineTo(x + cardW - padX, drawY + sepY);
+      targetCtx.stroke();
 
       summaryData.items.forEach((item, idx) => {
         const col = idx % cols;
@@ -1947,29 +2030,29 @@
         const tx = x + padX + col * (tileW + gap);
         const ty = drawY + gridTopY + row * (tileH + gap);
 
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.roundRect(tx, ty, tileW, tileH, 12);
-        ctx.fill();
-        ctx.stroke();
+        targetCtx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+        targetCtx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        targetCtx.lineWidth = 1;
+        targetCtx.beginPath();
+        targetCtx.roundRect(tx, ty, tileW, tileH, 12);
+        targetCtx.fill();
+        targetCtx.stroke();
 
-        ctx.font = `700 ${labelFontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
-        ctx.fillStyle = '#cbd5e1';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.fillText(item.label, tx + tileW / 2, ty + Math.max(8, Math.round(tileH * 0.14)));
+        targetCtx.font = `700 ${labelFontSize}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+        targetCtx.fillStyle = '#cbd5e1';
+        targetCtx.textAlign = 'center';
+        targetCtx.textBaseline = 'top';
+        targetCtx.fillText(item.label, tx + tileW / 2, ty + Math.max(8, Math.round(tileH * 0.14)));
 
         let valFS = valueFontSize;
         let unitFS = unitFontSize;
-        ctx.font = `800 ${valFS}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
-        let valW = ctx.measureText(item.value).width;
+        targetCtx.font = `800 ${valFS}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+        let valW = targetCtx.measureText(item.value).width;
         let unitW = 0;
         const unitGap = item.unit ? 5 : 0;
         if (item.unit) {
-          ctx.font = `700 ${unitFS}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
-          unitW = ctx.measureText(item.unit).width;
+          targetCtx.font = `700 ${unitFS}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+          unitW = targetCtx.measureText(item.unit).width;
         }
 
         let totalW = valW + unitGap + unitW;
@@ -1978,11 +2061,11 @@
           const ratio = maxInnerW / totalW;
           valFS = Math.max(12, Math.floor(valFS * ratio));
           unitFS = Math.max(9, Math.floor(unitFS * ratio));
-          ctx.font = `800 ${valFS}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
-          valW = ctx.measureText(item.value).width;
+          targetCtx.font = `800 ${valFS}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+          valW = targetCtx.measureText(item.value).width;
           if (item.unit) {
-            ctx.font = `700 ${unitFS}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
-            unitW = ctx.measureText(item.unit).width;
+            targetCtx.font = `700 ${unitFS}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+            unitW = targetCtx.measureText(item.unit).width;
           }
           totalW = valW + unitGap + unitW;
         }
@@ -1990,21 +2073,64 @@
         const startX = tx + (tileW - totalW) / 2;
         const valY = ty + Math.round(tileH * 0.68);
 
-        ctx.font = `800 ${valFS}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
-        ctx.fillStyle = '#ffffff';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(item.value, startX, valY);
+        targetCtx.font = `800 ${valFS}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+        targetCtx.fillStyle = '#ffffff';
+        targetCtx.textAlign = 'left';
+        targetCtx.textBaseline = 'middle';
+        targetCtx.fillText(item.value, startX, valY);
 
         if (item.unit) {
-          ctx.font = `700 ${unitFS}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
-          ctx.fillStyle = '#fb923c';
-          ctx.fillText(item.unit, startX + valW + unitGap, valY + 1);
+          targetCtx.font = `700 ${unitFS}px Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif`;
+          targetCtx.fillStyle = '#fb923c';
+          targetCtx.fillText(item.unit, startX + valW + unitGap, valY + 1);
         }
       });
     }
 
-    ctx.restore();
+    targetCtx.restore();
+  }
+
+  function drawPhotoEditorSummaryPreview(edCtx, state, draftPhoto, maskX, maskY, maskW, maskH, isSummaryTab) {
+    const vp = getMapViewport(state);
+    const scale = maskW / Math.max(1, vp.mapW);
+
+    edCtx.save();
+    edCtx.translate(maskX, maskY - vp.mapY * scale);
+    edCtx.scale(scale, scale);
+
+    drawWatermark(vp.W, vp.H, vp.unitSize, vp.isPortrait, vp.mapY, vp.mapH, edCtx);
+
+    if (isSummaryTab) {
+      const wmInfo = getWatermarkRect(vp.W, vp.H, vp.unitSize, vp.isPortrait, vp.mapY, vp.mapH);
+      edCtx.save();
+      edCtx.strokeStyle = 'rgba(248, 113, 113, 0.55)';
+      edCtx.lineWidth = 2 / Math.max(0.1, scale);
+      edCtx.setLineDash([8 / scale, 6 / scale]);
+      edCtx.strokeRect(
+        wmInfo.rect.x0 - 6,
+        wmInfo.rect.y0 - 6,
+        (wmInfo.rect.x1 - wmInfo.rect.x0) + 12,
+        (wmInfo.rect.y1 - wmInfo.rect.y0) + 12
+      );
+      edCtx.restore();
+    }
+
+    const info = getSummaryPlacementForPhoto(state, draftPhoto);
+    if (info) {
+      drawSummaryCard(state, vp, info.summaryData, info.layout, info.x, info.y, isSummaryTab ? 1 : 0.72, true, edCtx);
+      if (isSummaryTab) {
+        edCtx.save();
+        edCtx.strokeStyle = '#fb923c';
+        edCtx.lineWidth = 2.6 / Math.max(0.1, scale);
+        edCtx.setLineDash([8 / scale, 6 / scale]);
+        edCtx.beginPath();
+        edCtx.roundRect(info.x - 3, info.y - 3, info.w + 6, info.h + 6, 20);
+        edCtx.stroke();
+        edCtx.restore();
+      }
+    }
+
+    edCtx.restore();
   }
 
   function getHudClockText(state, currentSimMs, states) {
@@ -2150,6 +2276,7 @@
   }
 
   function renderFrame(elapsedMs, state) {
+    lastSummaryHitRect = null;
     const vp = getMapViewport(state);
     const { W, H, unitSize, isPortrait, mapY, mapW, mapH, topHudH, elevH, showElev, showLegend } = vp;
     const active = state.getActiveSlots();
@@ -2838,6 +2965,14 @@
 
     if (hasSummary && summaryAlpha > 0 && summaryPlace) {
       drawSummaryCard(state, vp, summaryData, summaryLayout, summaryPlace.x, summaryPlace.y, summaryAlpha, isCustomPhoto);
+      if (isCustomPhoto) {
+        lastSummaryHitRect = {
+          x: summaryPlace.x,
+          y: summaryPlace.y,
+          w: summaryLayout.cardW,
+          h: summaryLayout.cardH
+        };
+      }
     }
   }
 
@@ -2854,6 +2989,11 @@
     preloadTiles,
     renderFrame,
     clampCustomPhotoPan,
-    drawCustomPhotoBackground
+    drawCustomPhotoBackground,
+    hasSummaryContent: (state) => !!getSummaryStats(state),
+    getSummaryPlacementForPhoto,
+    clampSummaryPixelPos,
+    getSummaryHitRect: () => lastSummaryHitRect,
+    drawPhotoEditorSummaryPreview
   };
 })();
