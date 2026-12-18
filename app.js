@@ -41,6 +41,7 @@
   const photoTabButtons = [...document.querySelectorAll('.photo-tab-btn')];
   const photoTabPanelImage = document.getElementById('photoTabPanelImage');
   const photoTabPanelTrack = document.getElementById('photoTabPanelTrack');
+  const photoTabPanelSummary = document.getElementById('photoTabPanelSummary');
   const photoModeButtons = [...document.querySelectorAll('.photo-mode-btn')];
   const inPhotoModalZoom = document.getElementById('inPhotoModalZoom');
   const photoModalZoomVal = document.getElementById('photoModalZoomVal');
@@ -51,6 +52,7 @@
   const inPhotoTrackScale = document.getElementById('inPhotoTrackScale');
   const photoTrackScaleVal = document.getElementById('photoTrackScaleVal');
   const photoResetTrackBtn = document.getElementById('photoResetTrackBtn');
+  const photoResetSummaryBtn = document.getElementById('photoResetSummaryBtn');
   const photoCancelBtn = document.getElementById('photoCancelBtn');
   const photoApplyBtn = document.getElementById('photoApplyBtn');
 
@@ -171,11 +173,13 @@
   let savedMultiDayPref = null;
 
   let draftPhoto = null;
-  let editorTab = 'photo'; // 'photo' | 'track'
+  let editorTab = 'photo'; // 'photo' | 'track' | 'summary'
   let editorMaskRect = { x: 0, y: 0, w: 300, h: 300 };
   let isEditorDragging = false;
   const editorPointers = new Map();
   let lastPinchDist = null;
+  let summaryEdDrag = null;
+  let stageSummaryDrag = null;
   let lastWarmedRecorderSig = '';
 
   let startTime = null;
@@ -220,7 +224,8 @@
       dim: 0.25,
       trackOffsetX: 0,
       trackOffsetY: 0,
-      trackScale: 1
+      trackScale: 1,
+      summaryPos: null
     },
     pois: [],
     editingPoiId: null,
@@ -494,7 +499,7 @@
   }
 
   /* =========================================================
-     WŁASNE ZDJĘCIE I EDYTOR MASKI + POZYCJI TRASY
+     WŁASNE ZDJĘCIE I EDYTOR MASKI, TRASY ORAZ PODSUMOWANIA
      ========================================================= */
   function updatePhotoToolbarUI() {
     const hasPhoto = !!appState.customPhoto.img;
@@ -540,6 +545,7 @@
       appState.customPhoto.trackOffsetX = 0;
       appState.customPhoto.trackOffsetY = 0;
       appState.customPhoto.trackScale = 1;
+      appState.customPhoto.summaryPos = null;
       appState.customPhoto.id++;
 
       selectMapStyle('custom_photo');
@@ -563,6 +569,7 @@
     appState.customPhoto.trackOffsetX = 0;
     appState.customPhoto.trackOffsetY = 0;
     appState.customPhoto.trackScale = 1;
+    appState.customPhoto.summaryPos = null;
     appState.customPhoto.id++;
 
     const saved = readSavedPrefs().mapStyle;
@@ -574,21 +581,33 @@
     }
   }
 
+  function getEditorHintForTab(tab) {
+    const t = tr();
+    if (tab === 'track') return t.photoModalHintTrack;
+    if (tab === 'summary') return t.photoModalHintSummary;
+    return t.photoModalHint;
+  }
+
   function setEditorTab(tab) {
     const hasTracks = getActiveSlots().length > 0;
-    editorTab = (tab === 'track' && hasTracks) ? 'track' : 'photo';
+    const hasSummary = Renderer.hasSummaryContent(appState);
+
+    if (tab === 'track' && hasTracks) editorTab = 'track';
+    else if (tab === 'summary' && hasSummary) editorTab = 'summary';
+    else editorTab = 'photo';
 
     photoTabButtons.forEach((b) => {
-      const isTrackTab = b.dataset.edTab === 'track';
-      if (isTrackTab) b.disabled = !hasTracks;
-      b.classList.toggle('active', b.dataset.edTab === editorTab);
+      const tKey = b.dataset.edTab;
+      if (tKey === 'track') b.disabled = !hasTracks;
+      else if (tKey === 'summary') b.disabled = !hasSummary;
+      b.classList.toggle('active', tKey === editorTab);
     });
 
     photoTabPanelImage.hidden = editorTab !== 'photo';
     photoTabPanelTrack.hidden = editorTab !== 'track';
+    photoTabPanelSummary.hidden = editorTab !== 'summary';
 
-    const t = tr();
-    photoModalHint.textContent = editorTab === 'track' ? t.photoModalHintTrack : t.photoModalHint;
+    photoModalHint.textContent = getEditorHintForTab(editorTab);
     renderPhotoEditorCanvas();
   }
 
@@ -728,7 +747,21 @@
       }
     }
 
-    // 4. Siatka trójpodziału podczas przeciągania
+    // 4. Logo GPX Alive oraz plakietka podsumowania wewnątrz maski
+    if (active.length > 0) {
+      Renderer.drawPhotoEditorSummaryPreview(
+        edCtx,
+        appState,
+        draftPhoto,
+        maskX,
+        maskY,
+        maskW,
+        maskH,
+        editorTab === 'summary'
+      );
+    }
+
+    // 5. Siatka trójpodziału podczas przeciągania
     if (isEditorDragging) {
       edCtx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
       edCtx.lineWidth = 1;
@@ -745,7 +778,7 @@
     }
     edCtx.restore();
 
-    // 5. Ramka maski + narożniki
+    // 6. Ramka maski + narożniki
     edCtx.save();
     edCtx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
     edCtx.lineWidth = 1.6;
@@ -767,9 +800,13 @@
     if (!appState.customPhoto.img || isRecording) return;
     closeHelpPopover();
     closeFaqDrawer();
-    draftPhoto = { ...appState.customPhoto };
+    draftPhoto = {
+      ...appState.customPhoto,
+      summaryPos: appState.customPhoto.summaryPos ? { ...appState.customPhoto.summaryPos } : null
+    };
     editorPointers.clear();
     isEditorDragging = false;
+    summaryEdDrag = null;
     lastPinchDist = null;
     photoEditorBackdrop.hidden = false;
     syncModalControlsFromDraft();
@@ -782,6 +819,7 @@
     draftPhoto = null;
     editorPointers.clear();
     isEditorDragging = false;
+    summaryEdDrag = null;
     lastPinchDist = null;
   }
 
@@ -791,6 +829,7 @@
       return;
     }
     Object.assign(appState.customPhoto, draftPhoto);
+    appState.customPhoto.summaryPos = draftPhoto.summaryPos ? { ...draftPhoto.summaryPos } : null;
     appState.customPhoto.id++;
     Renderer.invalidateMapCache();
     updatePhotoToolbarUI();
@@ -901,12 +940,31 @@
     renderPhotoEditorCanvas();
   });
 
+  photoResetSummaryBtn.addEventListener('click', () => {
+    if (!draftPhoto) return;
+    draftPhoto.summaryPos = null;
+    renderPhotoEditorCanvas();
+  });
+
   photoEditorCanvas.addEventListener('pointerdown', (e) => {
     if (!draftPhoto) return;
     photoEditorCanvas.setPointerCapture(e.pointerId);
     editorPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     isEditorDragging = true;
-    if (editorPointers.size === 2) {
+
+    if (editorTab === 'summary' && editorPointers.size === 1) {
+      const info = Renderer.getSummaryPlacementForPhoto(appState, draftPhoto);
+      if (info) {
+        summaryEdDrag = {
+          startCardX: info.x,
+          startCardY: info.y,
+          startClientX: e.clientX,
+          startClientY: e.clientY
+        };
+      }
+      lastPinchDist = null;
+    } else if (editorPointers.size === 2) {
+      summaryEdDrag = null;
       const pts = [...editorPointers.values()];
       lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
     } else {
@@ -924,14 +982,26 @@
     const scaleY = photoEditorCanvas.height / rect.height;
 
     if (editorPointers.size === 1) {
-      const dx = (e.clientX - prev.x) * scaleX;
-      const dy = (e.clientY - prev.y) * scaleY;
-      if (editorTab === 'track') {
-        draftPhoto.trackOffsetX = (draftPhoto.trackOffsetX || 0) + dx / Math.max(1, editorMaskRect.w);
-        draftPhoto.trackOffsetY = (draftPhoto.trackOffsetY || 0) + dy / Math.max(1, editorMaskRect.h);
+      if (editorTab === 'summary' && summaryEdDrag) {
+        const vp = Renderer.getMapViewport(appState);
+        const mapScaleX = scaleX * (vp.mapW / Math.max(1, editorMaskRect.w));
+        const mapScaleY = scaleY * (vp.mapH / Math.max(1, editorMaskRect.h));
+        const targetX = summaryEdDrag.startCardX + (e.clientX - summaryEdDrag.startClientX) * mapScaleX;
+        const targetY = summaryEdDrag.startCardY + (e.clientY - summaryEdDrag.startClientY) * mapScaleY;
+        const clamped = Renderer.clampSummaryPixelPos(appState, targetX, targetY);
+        if (clamped) {
+          draftPhoto.summaryPos = { x: clamped.normX, y: clamped.normY };
+        }
       } else {
-        draftPhoto.panX += dx / Math.max(1, editorMaskRect.w);
-        draftPhoto.panY += dy / Math.max(1, editorMaskRect.h);
+        const dx = (e.clientX - prev.x) * scaleX;
+        const dy = (e.clientY - prev.y) * scaleY;
+        if (editorTab === 'track') {
+          draftPhoto.trackOffsetX = (draftPhoto.trackOffsetX || 0) + dx / Math.max(1, editorMaskRect.w);
+          draftPhoto.trackOffsetY = (draftPhoto.trackOffsetY || 0) + dy / Math.max(1, editorMaskRect.h);
+        } else if (editorTab === 'photo') {
+          draftPhoto.panX += dx / Math.max(1, editorMaskRect.w);
+          draftPhoto.panY += dy / Math.max(1, editorMaskRect.h);
+        }
       }
       editorPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       renderPhotoEditorCanvas();
@@ -943,10 +1013,11 @@
         const factor = dist / lastPinchDist;
         if (editorTab === 'track') {
           draftPhoto.trackScale = Math.max(0.35, Math.min(1.5, (draftPhoto.trackScale || 1) * factor));
-        } else {
+          syncModalControlsFromDraft();
+        } else if (editorTab === 'photo') {
           draftPhoto.zoom = Math.max(1, Math.min(3.5, draftPhoto.zoom * factor));
+          syncModalControlsFromDraft();
         }
-        syncModalControlsFromDraft();
       }
       lastPinchDist = dist;
       renderPhotoEditorCanvas();
@@ -959,6 +1030,7 @@
     if (editorPointers.size < 2) lastPinchDist = null;
     if (editorPointers.size === 0) {
       isEditorDragging = false;
+      summaryEdDrag = null;
       renderPhotoEditorCanvas();
     }
   }
@@ -967,7 +1039,7 @@
   photoEditorCanvas.addEventListener('pointercancel', onEditorPointerUp);
 
   photoEditorCanvas.addEventListener('wheel', (e) => {
-    if (!draftPhoto) return;
+    if (!draftPhoto || editorTab === 'summary') return;
     e.preventDefault();
     const step = e.deltaY > 0 ? -0.08 : 0.08;
     if (editorTab === 'track') {
@@ -1373,7 +1445,7 @@
     }
 
     if (!photoEditorBackdrop.hidden) {
-      photoModalHint.textContent = editorTab === 'track' ? t.photoModalHintTrack : t.photoModalHint;
+      photoModalHint.textContent = getEditorHintForTab(editorTab);
     }
 
     populateMapStylesUI();
@@ -2182,6 +2254,95 @@
     }
     updatePauseBtnUI();
   });
+
+  function getCanvasPoint(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    return {
+      cx: ((clientX - rect.left) / rect.width) * canvas.width,
+      cy: ((clientY - rect.top) / rect.height) * canvas.height,
+      rect
+    };
+  }
+
+  canvas.addEventListener('touchstart', (e) => {
+    if (isRecording || mapPickMode || appState.currentMapStyle !== 'custom_photo' || !appState.customPhoto.img) return;
+    const hit = Renderer.getSummaryHitRect();
+    if (!hit || !e.touches || e.touches.length !== 1) return;
+    const pt = getCanvasPoint(e.touches[0].clientX, e.touches[0].clientY);
+    if (!pt) return;
+    if (pt.cx >= hit.x && pt.cx <= hit.x + hit.w && pt.cy >= hit.y && pt.cy <= hit.y + hit.h) {
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (isRecording || mapPickMode || appState.currentMapStyle !== 'custom_photo' || !appState.customPhoto.img) return;
+    const hit = Renderer.getSummaryHitRect();
+    if (!hit) return;
+    const pt = getCanvasPoint(e.clientX, e.clientY);
+    if (!pt) return;
+    if (pt.cx >= hit.x && pt.cx <= hit.x + hit.w && pt.cy >= hit.y && pt.cy <= hit.y + hit.h) {
+      e.preventDefault();
+      try { canvas.setPointerCapture(e.pointerId); } catch {}
+      if (!appState.isPaused) {
+        appState.isPaused = true;
+        pausedElapsed = lastElapsed;
+        updatePauseBtnUI();
+        updateTimelineUI(pausedElapsed, getDurationMs());
+      }
+      stageSummaryDrag = {
+        pointerId: e.pointerId,
+        startCardX: hit.x,
+        startCardY: hit.y,
+        startClientX: e.clientX,
+        startClientY: e.clientY
+      };
+      canvas.style.cursor = 'grabbing';
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (stageSummaryDrag && e.pointerId === stageSummaryDrag.pointerId) {
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dx = (e.clientX - stageSummaryDrag.startClientX) * (canvas.width / rect.width);
+      const dy = (e.clientY - stageSummaryDrag.startClientY) * (canvas.height / rect.height);
+      const clamped = Renderer.clampSummaryPixelPos(
+        appState,
+        stageSummaryDrag.startCardX + dx,
+        stageSummaryDrag.startCardY + dy
+      );
+      if (clamped) {
+        appState.customPhoto.summaryPos = { x: clamped.normX, y: clamped.normY };
+        Renderer.renderFrame(lastElapsed, appState);
+      }
+      return;
+    }
+
+    if (mapPickMode) {
+      canvas.style.cursor = 'crosshair';
+      return;
+    }
+    if (!isRecording && appState.currentMapStyle === 'custom_photo' && appState.customPhoto.img) {
+      const hit = Renderer.getSummaryHitRect();
+      const pt = hit ? getCanvasPoint(e.clientX, e.clientY) : null;
+      const isOver = !!(hit && pt && pt.cx >= hit.x && pt.cx <= hit.x + hit.w && pt.cy >= hit.y && pt.cy <= hit.y + hit.h);
+      canvas.style.cursor = isOver ? 'grab' : 'default';
+    } else {
+      canvas.style.cursor = 'default';
+    }
+  });
+
+  function onStagePointerUp(e) {
+    if (stageSummaryDrag && e.pointerId === stageSummaryDrag.pointerId) {
+      stageSummaryDrag = null;
+      canvas.style.cursor = mapPickMode ? 'crosshair' : 'default';
+    }
+  }
+
+  canvas.addEventListener('pointerup', onStagePointerUp);
+  canvas.addEventListener('pointercancel', onStagePointerUp);
 
   canvas.addEventListener('click', (e) => {
     if (!mapPickMode || !getActiveSlots().length) return;
