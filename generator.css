@@ -365,6 +365,29 @@ header a {
   font-size: 12px;
 }
 
+.summary-pos-hint {
+  font-size: 11px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.summary-auto-btn {
+  align-self: flex-start;
+  background: rgba(249, 115, 22, 0.14) !important;
+  border-color: rgba(251, 146, 60, 0.42) !important;
+  color: #fed7aa !important;
+}
+
+.summary-auto-btn:hover:not(:disabled) {
+  background: rgba(249, 115, 22, 0.28) !important;
+  border-color: #fb923c !important;
+  color: #ffffff !important;
+}
+
+.summary-auto-btn[hidden] {
+  display: none;
+}
+
 /* FORMAT WIDEO */
 .aspect-row {
   display: flex;
